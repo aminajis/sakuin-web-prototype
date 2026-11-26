@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAKUIN - Smart Student Payment System (v1.2 SDD)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-800 min-h-screen flex flex-col">
+
+    <!-- TOP HEADER / NAV BAR -->
+    <header class="bg-[#16325B] text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo & Version Badge -->
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="handleLogoClick()">
+                    <div class="bg-white p-1.5 rounded-xl shadow-sm flex items-center justify-center mr-3 border border-slate-100/20">
+                        <img src="assets/logo-sakuin.png" alt="Logo SAKUIN" class="h-7 w-auto object-contain">
+                    </div>
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span class="font-extrabold text-xl tracking-tight text-white">SAKUIN</span>
+                            <span class="bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-400 shadow-sm">
+                                v1.2 SDD (Fitur Tambah Santri & Kasir)
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-blue-200 font-medium">Smart Student Payment System</p>
+                    </div>
+                </div>
+
+                <!-- User Info Profile / Logout -->
+                <div id="header-user-info" class="flex items-center space-x-4">
+                    <!-- Dynamic Javascript Content -->
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ALERT BANNER -->
+        <div id="alert-container" class="mb-4 hidden"></div>
+
+        <!-- 1. PORTAL LOGIN SCREEN -->
+        <section id="screen-login" class="max-w-md mx-auto my-8">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-100 p-8">
+                <div class="text-center mb-6">
+                    <div class="bg-white p-2 rounded-2xl shadow-sm inline-flex items-center justify-center mb-4 border border-slate-100">
+                        <img src="assets/logo-sakuin.png" alt="Logo SAKUIN" class="h-10 w-auto object-contain">
+                    </div>
+                    <h2 class="text-2xl font-bold text-slate-900">Portal SAKUIN</h2>
+                    <p class="text-sm text-slate-500">Sistem Pembayaran Cashless RFID Pesantren</p>
+                </div>
+
+                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Username / No. HP / NIS</label>
+                        <input type="text" id="loginUsername" value="admin.hidayah" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kata Sandi</label>
+                        <input type="password" id="loginPassword" value="admin123" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-blue-200 transition duration-200 flex items-center justify-center space-x-2">
+                        <span>Masuk ke Sistem</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+                </form>
+
+            </div>
+        </section>
+
+        <!-- 2. DASHBOARD SUPER ADMIN -->
+        <section id="screen-superadmin" class="space-y-6 hidden">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900">Dashboard Super Admin</h1>
+                    <p class="text-sm text-slate-500">Pemantauan & Manajemen Pengguna Lintas Pesantren</p>
+                </div>
+                <button onclick="openModal('modal-add-pesantren')" class="bg-[#16325B] hover:bg-[#0D1E36] text-white font-medium text-sm px-4 py-2.5 rounded-xl shadow flex items-center space-x-2">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Tambah Pesantren Baru</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                    <div class="p-3 bg-blue-50 text-blue-600 rounded-xl text-xl"><i class="fa-solid fa-school"></i></div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Total Pesantren Terdaftar</p>
+                        <h3 id="superadmin-total-pesantren" class="text-2xl font-bold text-[#0D1E36]">0 Pesantren</h3>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                    <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl text-xl"><i class="fa-solid fa-id-card"></i></div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Total Keseluruhan Santri</p>
+                        <h3 id="statTotalSantriGlobal" class="text-2xl font-bold text-[#0D1E36]">0 Santri</h3>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center space-x-4">
+                    <div class="p-3 bg-purple-50 text-purple-600 rounded-xl text-xl"><i class="fa-solid fa-wallet"></i></div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 uppercase">Total Perputaran Saldo Global</p>
+                        <h3 id="statTotalPerputaranGlobal" class="text-2xl font-bold text-[#0D1E36]">Rp 0</h3>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-800">Manajemen Pesantren / School</h3>
+                    <span class="text-xs bg-slate-100 text-slate-600 font-semibold px-2.5 py-1 rounded-lg">Cabang Terdaftar</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="px-6 py-3.5">Nama Pesantren</th>
+                                <th class="px-6 py-3.5">Admin Utama</th>
+                                <th class="px-6 py-3.5">Jumlah Santri</th>
+                                <th class="px-6 py-3.5">Status Akun</th>
+                                <th class="px-6 py-3.5">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="superadmin-school-table-body" class="divide-y divide-slate-100">
+                            <!-- rendered by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100">
+                    <h3 class="font-bold text-slate-800">Log Akses & Aktivitas Sistem</h3>
+                </div>
+                <div class="max-h-[280px] overflow-y-auto">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
+                            <tr>
+                                <th class="px-6 py-3.5">Aktivitas</th>
+                                <th class="px-6 py-3.5">Cabang Pesantren</th>
+                                <th class="px-6 py-3.5">Waktu</th>
+                            </tr>
+                        </thead>
+                        <tbody id="superadmin-activity-log-body" class="divide-y divide-slate-100">
+                            <!-- rendered by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <div id="modal-add-pesantren" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+            <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-school text-blue-600 mr-2"></i> Tambah Pesantren Baru</h3>
+                    <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-add-pesantren" onclick="closeModal('modal-add-pesantren')"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+
+                <form onsubmit="handleAddPesantrenSubmit(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Pesantren</label>
+                        <input type="text" id="add-pesantren-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kode Pesantren</label>
+                        <input type="text" id="add-pesantren-kode" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm uppercase" placeholder="Contoh: HIDAYAH">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Admin Utama</label>
+                        <input type="text" id="add-pesantren-admin" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Username Admin</label>
+                        <input type="text" id="add-pesantren-username" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Password Admin</label>
+                        <input type="password" id="add-pesantren-password" placeholder="admin123" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Status</label>
+                        <select id="add-pesantren-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                            <option value="Aktif">Aktif</option>
+                            <option value="Review">Review</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-200 transition">
+                        Simpan Pesantren Baru
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div id="modalManagePesantren" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-md mx-auto relative shadow-2xl overflow-y-auto max-h-[90vh]">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-gear text-indigo-600 mr-2"></i> Kelola Pesantren</h3>
+                    <button type="button" onclick="document.getElementById('modalManagePesantren').style.display='none'" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-2xl font-bold">&times;</button>
+                </div>
+
+                <input type="hidden" id="manage-pesantren-id">
+                <form onsubmit="handleSavePesantrenSubmit(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Pesantren</label>
+                        <input type="text" id="input-edit-school-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kode Pesantren</label>
+                        <input type="text" id="input-edit-school-kode" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm uppercase" placeholder="Contoh: HIDAYAH">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Admin Utama</label>
+                        <input type="text" id="input-edit-admin-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Username Admin</label>
+                        <input type="text" id="input-edit-admin-username" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Password Admin</label>
+                        <input type="password" id="input-edit-admin-password" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Status Akun</label>
+                        <select id="input-edit-school-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                            <option value="Aktif">Aktif</option>
+                            <option value="Review">Review</option>
+                            <option value="Suspend">Suspend</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="w-full bg-[#16325B] hover:bg-[#0D1E36] text-white font-bold py-2.5 rounded-xl">Simpan Perubahan</button>
+                    <div class="flex flex-col gap-2 pt-1">
+                        <button type="button" onclick="resetPesantrenPassword()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl">Reset Password Admin Utama</button>
+                        <button type="button" onclick="deletePesantren()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl">Hapus Pesantren</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 3. DASHBOARD ADMIN PESANTREN -->
+        <section id="screen-admin" class="space-y-6 hidden">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <span id="admin-school-name" class="text-xs font-bold text-blue-600 uppercase tracking-wider">Pesantren</span>
+                    <h1 class="text-2xl font-bold text-slate-900">Dashboard Admin Pesantren</h1>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="openModal('modal-add-santri')" class="bg-[#16325B] hover:bg-[#0D1E36] text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl shadow flex items-center space-x-1.5 transition">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>+ Tambah Santri Baru</span>
+                    </button>
+                    <button onclick="openModal('modal-add-kasir')" class="bg-[#16325B] hover:bg-[#0D1E36] text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl shadow flex items-center space-x-1.5 transition">
+                        <i class="fa-solid fa-store"></i>
+                        <span>+ Tambah Kasir Baru</span>
+                    </button>
+                    <button onclick="openGlobalTopUp()" class="bg-[#F3A81D] hover:bg-[#e09712] text-[#0D1E36] font-semibold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center">
+                        <i class="fa-solid fa-circle-plus mr-2"></i> Top-Up Saldo Santri
+                    </button>
+                </div>
+            </div>
+
+            <!-- STATS CARDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500 uppercase">Total Santri</p>
+                    <h3 id="stat-total-santri" class="text-2xl font-bold text-slate-900 mt-1">3 Santri</h3>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500 uppercase">Kartu RFID Aktif</p>
+                    <h3 id="stat-active-cards" class="text-2xl font-bold text-emerald-600 mt-1">3 Kartu</h3>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500 uppercase">RIWAYAT TOP UP</p>
+                    <h3 id="statTransaksiHariIni" class="text-2xl font-bold text-blue-600 mt-1">Rp 0</h3>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    <p class="text-xs font-semibold text-slate-500 uppercase">TOTAL SALDO SANTRI</p>
+                    <h3 id="stat-total-balance" class="text-2xl font-bold text-slate-900 mt-1">Rp 0</h3>
+                </div>
+            </div>
+
+            <!-- TABLE MANAJEMEN SANTRI & RFID -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-bold text-slate-800">Manajemen Kartu RFID & Santri</h3>
+                        <p class="text-xs text-slate-500">Kelola status keaktifan kartu dan informasi wali santri</p>
+                    </div>
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input id="santri-search-input" type="text" oninput="onSearchSantriTable()" placeholder="Cari Santri / NIS..." class="bg-slate-50 border border-slate-200 text-xs rounded-xl pl-8 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600 w-full sm:w-56">
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="px-6 py-3.5">Santri & NIS</th>
+                                <th class="px-6 py-3.5">ID RFID Kartu</th>
+                                <th class="px-6 py-3.5">Wali Santri (Orang Tua)</th>
+                                <th class="px-6 py-3.5">Saldo SAKUIN</th>
+                                <th class="px-6 py-3.5">Status Kartu</th>
+                                <th class="px-6 py-3.5">Aksi Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="santri-table-body" class="divide-y divide-slate-100">
+                            <!-- Rendered by JS -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="santri-pagination-container"></div>
+            </div>
+
+            <!-- TABEL MANAJEMEN KASIR WARUNG -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mt-6">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-slate-800">Daftar Kasir & Petugas Kantin</h3>
+                        <p class="text-xs text-slate-500">Kelola akun akses kasir warung cashless</p>
+                    </div>
+                    <button onclick="openModal('modal-add-kasir')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs px-3 py-2 rounded-xl">
+                        + Tambah Kasir
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-slate-600">
+                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
+                            <tr>
+                                <th class="px-6 py-3.5">Nama Kasir</th>
+                                <th class="px-6 py-3.5">Username Login</th>
+                                <th class="px-6 py-3.5">Status Akun</th>
+                                <th class="px-6 py-3.5">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kasir-table-body" class="divide-y divide-slate-100">
+                            <!-- Rendered by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. DASHBOARD KASIR / POS -->
+        <div id="screen-kasir" class="hidden max-w-7xl mx-auto space-y-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold text-blue-600 uppercase tracking-wider">WARUNG PESANTREN UTAMA</span>
+                    <h2 class="text-2xl font-black text-slate-900">Sistem Kasir / POS Cashless</h2>
+                </div>
+
+                <!-- INPUT SCAN RFID / CARI SANTRI DINAMIS -->
+                <div class="relative w-full md:w-80">
+                    <input type="text" id="kasir-rfid-input" oninput="onKasirScanRfid()" placeholder="Tap Kartu RFID / Ketik NIS..." autocomplete="off" autofocus class="w-full bg-white border border-slate-200 rounded-2xl px-4 py-2.5 text-sm pl-10 focus:outline-none focus:ring-2 focus:ring-blue-600 shadow-sm">
+                    <i class="fa-solid fa-qrcode absolute left-3.5 top-3 text-slate-400"></i>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- KIRI: INFORMASI SANTRI & KATALOG PRODUK -->
+                <div class="lg:col-span-2 space-y-4">
+                    <!-- PANEL SANTRI TERPILIH (DEFAULT: BELUM ADA SANTRI) -->
+                    <div id="kasir-santri-card" class="bg-slate-100 border border-dashed border-slate-300 rounded-3xl p-5 flex items-center justify-between transition">
+                        <div class="flex items-center space-x-4">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-lg">
+                                <i class="fa-solid fa-id-card"></i>
+                            </div>
+                            <div>
+                                <div id="kasir-santri-name" class="font-bold text-slate-700 text-base">Belum Ada Santri Terpilih</div>
+                                <div id="kasir-santri-sub" class="text-xs text-slate-400">Silakan tap kartu RFID atau ketik NIS santri di atas</div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] uppercase font-bold text-slate-400">Saldo Tersedia</div>
+                            <div id="kasir-santri-balance" class="text-xl font-black text-slate-400">Rp 0</div>
+                        </div>
+                    </div>
+
+                    <!-- FILTER KATEGORI PRODUK -->
+                    <div class="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm space-y-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="font-bold text-slate-800 text-sm">Katalog Produk Warung</h3>
+                            <button onclick="openModal('modal-add-product')" class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl hover:bg-emerald-100 transition flex items-center">
+                                <i class="fa-solid fa-plus mr-1.5"></i> Tambah Produk
+                            </button>
+                        </div>
+                        <div class="space-y-2">
+                            <input type="text" id="searchKasirProduct" placeholder="Cari produk..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                            <div class="flex items-center justify-between">
+                                <div class="flex space-x-1 overflow-x-auto pb-1" id="category-filters">
+                                    <button onclick="filterCategory('Semua')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white">Semua</button>
+                                    <button onclick="filterCategory('Makanan')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Makanan</button>
+                                    <button onclick="filterCategory('Minuman')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Minuman</button>
+                                    <button onclick="filterCategory('Kitab & Buku')" class="cat-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Kitab & Buku</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- GRID LIST PRODUK -->
+                        <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            <!-- Dynamic by JS -->
+                        </div>
+
+                        <div id="productPaginationControls" class="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
+                            <span id="productPageInfo" class="text-xs text-slate-500 font-medium">Halaman 1 dari 1</span>
+                            <div class="flex gap-2">
+                                <button id="btnPrevProductPage" class="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-semibold hover:bg-slate-200">« Prev</button>
+                                <button id="btnNextProductPage" class="px-3 py-1.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-semibold hover:bg-slate-200">Next »</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KANAN: KERANJANG BELANJA -->
+                <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col justify-between h-fit space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h3 class="font-bold text-slate-900 text-base flex items-center">
+                            <i class="fa-solid fa-cart-shopping text-blue-600 mr-2"></i> Keranjang Belanja
+                        </h3>
+                        <button onclick="clearCart()" class="text-xs font-semibold text-rose-500 hover:underline">Kosongkan</button>
+                    </div>
+
+                    <div id="cart-items-list" class="space-y-2 max-h-60 overflow-y-auto text-xs divide-y divide-slate-100">
+                        <div class="text-center text-slate-400 py-8">Keranjang masih kosong</div>
+                    </div>
+
+                    <div class="border-t border-slate-100 pt-3 space-y-3">
+                        <div>
+                            <div class="text-[10px] uppercase font-bold text-slate-500 mb-2">Metode Pembayaran</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button type="button" data-payment-method="rfid" class="payment-method-btn w-full px-2 py-2 rounded-xl text-xs font-bold border border-blue-200 bg-blue-600 text-white shadow-sm">RFID / Tap Kartu</button>
+                                <button type="button" data-payment-method="cash" class="payment-method-btn w-full px-2 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200">Cash / Tunai</button>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-between items-center text-sm font-bold text-slate-900">
+                            <span>Total Pembayaran</span>
+                            <span id="cart-total-price" class="text-blue-600 text-lg">Rp 0</span>
+                        </div>
+
+                        <button onclick="handleCheckout()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-100 transition flex items-center justify-center">
+                            <i class="fa-solid fa-receipt mr-2"></i> Bayar Sekarang
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                    <div class="flex gap-2">
+                        <button type="button" id="kasirTabCatalog" class="kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Katalog Produk</button>
+                        <button type="button" id="kasirTabHistory" class="kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200">Riwayat Transaksi Kantin</button>
+                    </div>
+                </div>
+                <div id="kasirCatalogPanel" class="p-0">
+                    <div class="p-4 text-xs text-slate-500">Katalog produk aktif menampilkan stok dan harga terkini.</div>
+                </div>
+                <div id="kasirHistoryPanel" class="hidden p-4">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-slate-600">
+                            <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
+                                <tr>
+                                    <th class="px-4 py-3">Jam / Tanggal</th>
+                                    <th class="px-4 py-3">Nama Kantin</th>
+                                    <th class="px-4 py-3">Tipe Bayar</th>
+                                    <th class="px-4 py-3">Total Belanja</th>
+                                </tr>
+                            </thead>
+                            <tbody id="kasir-transaction-history-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. PORTAL WALI SANTRI (PARENT MONITORING) -->
+        <section id="screen-wali" class="space-y-6 hidden">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900">Portal Wali Santri</h1>
+                    <p class="text-sm text-slate-500">Monitoring Pengeluaran & Transaksi Harian Anak</p>
+                </div>
+
+                <!-- CHILD SWITCHER DROPDOWN -->
+                <div class="bg-white p-2 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-3">
+                    <span class="text-xs font-bold text-slate-500 pl-2"><i class="fa-solid fa-child text-blue-600 mr-1"></i> Pilih Anak:</span>
+                    <select id="child-switcher" onchange="switchChild(this.value)" class="bg-slate-50 font-bold text-slate-800 text-xs py-1.5 px-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                        <option value="9847281">Ahmad Zaki (Kelas 10-A)</option>
+                        <option value="9847282">Siti Nurhaliza (Kelas 8-B)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- CHILD OVERVIEW CARD -->
+            <div class="bg-gradient-to-r from-blue-700 to-indigo-800 text-white p-6 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div class="flex items-center space-x-4">
+                    <div class="w-16 h-16 bg-white/10 text-white rounded-2xl flex items-center justify-center text-2xl font-bold backdrop-blur">
+                        <i class="fa-solid fa-user-graduate"></i>
+                    </div>
+                    <div>
+                        <span class="text-xs font-semibold text-blue-200 uppercase tracking-wider">Santri Terhubung</span>
+                        <h2 class="text-2xl font-bold" id="wali-child-name">Ahmad Zaki</h2>
+                        <p class="text-xs text-blue-100" id="wali-child-nis">NIS: 2026001 | Pondok Pesantren Al-Hidayah</p>
+                    </div>
+                </div>
+
+                <div class="bg-white/10 backdrop-blur-md px-6 py-4 rounded-2xl border border-white/20 text-right">
+                    <span class="text-xs font-medium text-blue-200 uppercase">Sisa Saldo Kartu RFID</span>
+                    <div class="text-3xl font-extrabold text-white mt-0.5" id="wali-child-balance">Rp 150.000</div>
+                </div>
+            </div>
+
+            <!-- TRANSACTIONS HISTORY TIMELINE -->
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-slate-800">Riwayat Pengeluaran & Top-Up</h3>
+                        <p class="text-xs text-slate-500">Rincian barang yang dibeli anak di kantin pesantren</p>
+                    </div>
+                    <button class="text-xs text-blue-600 font-semibold border border-blue-200 px-3 py-1.5 rounded-xl hover:bg-blue-50">Filter Tanggal</button>
+                </div>
+
+                <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-base">Riwayat Transaksi & Pengeluaran</h3>
+                            <p class="text-xs text-slate-400">Daftar transaksi kantin & top-up saldo anak</p>
+                        </div>
+                        <span class="text-xs font-semibold px-3 py-1 bg-slate-100 text-slate-600 rounded-full">Real-time Log</span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-slate-600">
+                            <thead class="text-xs text-slate-400 uppercase bg-slate-50/50">
+                                <tr>
+                                    <th class="px-4 py-3">Waktu & Tanggal</th>
+                                    <th class="px-4 py-3">Keterangan / Kantin</th>
+                                    <th class="px-4 py-3">Tipe</th>
+                                    <th class="px-4 py-3">Nominal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="wali-transaction-history" class="divide-y divide-slate-100">
+                                <!-- Data Transaksi Dummy / Supabase -->
+                                <tr class="hover:bg-slate-50/50">
+                                    <td class="px-4 py-3 text-xs text-slate-500">27 Okt 2026, 10:15</td>
+                                    <td class="px-4 py-3 font-semibold text-slate-800">Kantin Utama (Makan Siang)</td>
+                                    <td class="px-4 py-3"><span class="bg-rose-100 text-rose-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Pengeluaran</span></td>
+                                    <td class="px-4 py-3 font-bold text-rose-600">- Rp 15.000</td>
+                                </tr>
+                                <tr class="hover:bg-slate-50/50">
+                                    <td class="px-4 py-3 text-xs text-slate-500">26 Okt 2026, 14:00</td>
+                                    <td class="px-4 py-3 font-semibold text-slate-800">Top-Up Saldo (Admin Pesantren)</td>
+                                    <td class="px-4 py-3"><span class="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-0.5 rounded-full font-bold">Top-Up</span></td>
+                                    <td class="px-4 py-3 font-bold text-emerald-600">+ Rp 50.000</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL POPUPS -->
+    <!-- MODAL TOP-UP SALDO SANTRI -->
+    <div id="modal-topup" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-lg flex items-center">
+                    <i class="fa-solid fa-circle-plus text-emerald-600 mr-2"></i> Top-Up Saldo Santri
+                </h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-topup" onclick="closeModal('modal-topup')">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <form onsubmit="handleTopUpSubmit(event)" class="space-y-4">
+                <input type="hidden" id="topup-santri-id">
+
+                <!-- INPUT CARI / SCAN RFID -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Cari Nama / NIS / Scan RFID</label>
+                    <div class="relative">
+                        <input type="text" id="topup-search-input" oninput="onSearchSantriTopUp()" placeholder="Ketik NIS, Nama, atau Tap Kartu..." autocomplete="off" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 font-medium">
+                        <i class="fa-solid fa-qrcode absolute right-3 top-3 text-slate-400"></i>
+                    </div>
+                    <!-- LIST HASIL PENCARIAN -->
+                    <div id="topup-search-results" class="hidden max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg mt-1 text-xs divide-y divide-slate-100 absolute w-full z-10"></div>
+                </div>
+
+                <!-- INFO SANTRI TERPILIH -->
+                <div id="topup-selected-card" class="hidden bg-emerald-50/60 border border-emerald-200 p-3 rounded-2xl flex items-center justify-between">
+                    <div>
+                        <div id="selected-santri-name" class="font-bold text-slate-900 text-sm">Santri Selected</div>
+                        <div id="selected-santri-sub" class="text-xs text-slate-500">NIS: - | RFID: -</div>
+                    </div>
+                    <span class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-1 rounded-lg">Terpilih</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nominal Top-Up (Rp)</label>
+                        <input type="number" id="topup-amount" oninput="calculateTopUpPreview()" placeholder="Contoh: 50000" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Metode Bayar</label>
+                        <select id="topup-method" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none">
+                            <option value="Tunai / Cash">Tunai / Cash</option>
+                            <option value="Transfer Bank">Transfer Bank</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- PREVIEW SALDO REAL-TIME -->
+                <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 space-y-1 text-xs">
+                    <div class="flex justify-between text-slate-500">
+                        <span>Saldo Saat Ini:</span>
+                        <span id="preview-current-balance" class="font-semibold text-slate-700">Rp 0</span>
+                    </div>
+                    <div class="flex justify-between text-slate-500">
+                        <span>Nominal Top-Up:</span>
+                        <span id="preview-add-amount" class="font-semibold text-emerald-600">+ Rp 0</span>
+                    </div>
+                    <div class="border-t border-slate-200 pt-1 flex justify-between font-bold text-slate-900">
+                        <span>Total Saldo Akhir:</span>
+                        <span id="preview-final-balance" class="text-emerald-700">Rp 0</span>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-[#F3A81D] hover:bg-[#e09712] text-[#0D1E36] font-bold py-3 rounded-xl shadow-lg shadow-yellow-200 transition">
+                    Konfirmasi Top-Up Saldo
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. MODAL TAMBAH SANTRI BARU -->
+    <div id="modal-add-santri" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-user-plus text-blue-600 mr-2"></i> Tambah Santri Baru</h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-add-santri" onclick="closeModal('modal-add-santri')"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form onsubmit="handleSaveSantri(event)" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Santri</label>
+                        <input type="text" id="add-santri-name" placeholder="Nama Lengkap" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">NIS (Nomor Induk)</label>
+                        <input type="text" id="add-santri-nis" placeholder="202600X" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kelas</label>
+                        <input type="text" id="add-santri-kelas" placeholder="Misal: 7-A" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">UID Kartu RFID</label>
+                        <input type="text" id="add-santri-rfid" placeholder="984728X" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono">
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-100">
+                    <h4 class="text-xs font-bold text-slate-800 uppercase mb-2">Akun Wali Santri (Orang Tua)</h4>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-xs text-slate-500 mb-1">Nama Wali Santri</label>
+                            <input type="text" id="add-santri-wali-name" placeholder="Bpk/Ibu..." required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Username Login Wali</label>
+                                <input type="text" id="add-santri-wali-user" placeholder="wali.nama" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Password Login Wali</label>
+                                <input type="password" id="add-santri-wali-pass" placeholder="******" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">No. HP Wali (Akun Login Wali)</label>
+                            <input type="text" id="add-santri-phone" placeholder="Contoh: 081234567890" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Saldo Awal (Rp)</label>
+                    <input type="number" id="santriSaldoAwal" name="saldo" value="50000" min="0" placeholder="Masukkan saldo awal (contoh: 50000)" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm" />
+                </div>
+
+                <button type="submit" class="w-full bg-[#16325B] hover:bg-[#0D1E36] text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-200 transition">
+                    Simpan & Daftarkan Santri
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. MODAL TAMBAH KASIR BARU -->
+    <div id="modal-add-kasir" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-store text-indigo-600 mr-2"></i> Tambah Kasir Warung Baru</h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-add-kasir" onclick="closeModal('modal-add-kasir')"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form onsubmit="handleAddKasirSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Petugas Kasir</label>
+                    <input type="text" id="add-kasir-name" placeholder="Misal: Kang Ujang" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Penugasan Kantin / Warung</label>
+                    <input type="text" id="add-kasir-canteen" value="Warung Pesantren Utama" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Username Login</label>
+                    <input type="text" id="add-kasir-user" placeholder="kasir.ujang" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Password</label>
+                    <input type="password" id="add-kasir-pass" placeholder="******" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-[#16325B] hover:bg-[#0D1E36] text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-200 transition">
+                    Buat Akun Kasir
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT SANTRI -->
+    <div id="modal-edit-santri" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-user-pen text-blue-600 mr-2"></i> Edit Data Santri</h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-edit-santri" onclick="closeModal('modal-edit-santri')"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="handleEditSantriSubmit(event)" class="space-y-4">
+                <input type="hidden" id="edit-santri-old-rfid">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Lengkap</label>
+                        <input type="text" id="edit-santri-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">NIS</label>
+                        <input type="text" id="edit-santri-nis" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kelas</label>
+                        <input type="text" id="edit-santri-kelas" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">ID RFID Kartu</label>
+                        <input type="text" id="edit-santri-rfid" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Wali Santri (Orang Tua)</label>
+                    <input type="text" id="edit-santri-wali" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">No. HP Wali (Akun Login Wali)</label>
+                    <input type="text" id="edit-santri-phone" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Password Login Wali</label>
+                    <input type="password" id="edit-santri-pass" placeholder="Kosongkan jika tidak ingin mengubah" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-200 transition">
+                    Simpan Perubahan Data
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL TAMBAH PRODUK BARU -->
+    <div id="modal-add-product" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-base flex items-center">
+                    <i class="fa-solid fa-box-open text-blue-600 mr-2"></i> Tambah Produk Warung Baru
+                </h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600 text-lg font-bold" data-modal-id="modal-add-product" onclick="closeModal('modal-add-product')">&times;</button>
+            </div>
+
+            <form onsubmit="handleAddProductSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Barang / Kitab</label>
+                    <input type="text" id="prod-name" placeholder="Contoh: Kitab Jurumiyah" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kategori</label>
+                        <select id="prod-category" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                            <option value="Makanan">Makanan</option>
+                            <option value="Minuman">Minuman</option>
+                            <option value="Kitab & Buku">Kitab & Buku</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Harga (Rp)</label>
+                        <input type="number" id="prod-price" placeholder="15000" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Stok Awal</label>
+                        <input type="number" id="prod-stock" value="50" min="0" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Ikon Tampilan</label>
+                    <select id="prod-icon" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                        <option value="fa-book">📖 Kitab / Buku</option>
+                        <option value="fa-book-quran">📖 Al-Qur'an</option>
+                        <option value="fa-utensils">🍲 Makanan Utama</option>
+                        <option value="fa-bread-slice">🍞 Roti / Snack</option>
+                        <option value="fa-glass-water">🥤 Minuman Dingin</option>
+                        <option value="fa-mug-hot">☕ Kopi / Minuman Hangat</option>
+                        <option value="fa-box">📦 Umum / Barang Lain</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-100 transition">
+                    Simpan Produk Ke Katalog
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT PRODUK WARUNG -->
+    <div id="modal-edit-product" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-base flex items-center">
+                    <i class="fa-solid fa-pen-to-square text-blue-600 mr-2"></i> Edit Data Produk
+                </h3>
+                <button type="button" class="close-modal text-slate-400 hover:text-slate-600 text-lg font-bold" data-modal-id="modal-edit-product" onclick="closeModal('modal-edit-product')">&times;</button>
+            </div>
+
+            <form onsubmit="handleEditProductSubmit(event)" class="space-y-4">
+                <input type="hidden" id="edit-prod-id">
+                
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nama Barang / Kitab</label>
+                    <input type="text" id="edit-prod-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kategori</label>
+                        <select id="edit-prod-category" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                            <option value="Makanan">Makanan</option>
+                            <option value="Minuman">Minuman</option>
+                            <option value="Kitab & Buku">Kitab & Buku</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Harga (Rp)</label>
+                        <input type="number" id="edit-prod-price" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Stok Sisa</label>
+                        <input type="number" id="edit-prod-stock" min="0" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Ikon Tampilan</label>
+                    <select id="edit-prod-icon" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                        <option value="fa-book">📖 Kitab / Buku</option>
+                        <option value="fa-book-quran">📖 Al-Qur'an</option>
+                        <option value="fa-utensils">🍲 Makanan Utama</option>
+                        <option value="fa-bread-slice">🍞 Roti / Snack</option>
+                        <option value="fa-glass-water">🥤 Minuman Dingin</option>
+                        <option value="fa-mug-hot">☕ Kopi / Minuman Hangat</option>
+                        <option value="fa-box">📦 Umum / Barang Lain</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-100 transition">
+                    Simpan Perubahan Produk
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DETAIL TRANSAKSI WALI -->
+    <div id="modal-transaction-detail" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider font-bold text-blue-600">Detail Struk</div>
+                    <h3 id="transaction-detail-title" class="font-bold text-slate-900 text-lg">Detail Transaksi</h3>
+                </div>
+                <button onclick="closeTransactionDetail()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <span class="text-xs text-slate-500 uppercase font-bold">Jenis</span>
+                    <span id="transaction-detail-type" class="font-bold text-slate-800">Pengeluaran Kantin</span>
+                </div>
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <span class="text-xs text-slate-500 uppercase font-bold">Kasir</span>
+                    <span id="transaction-detail-kasir" class="font-bold text-slate-800">Kantin</span>
+                </div>
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    <span class="text-xs text-slate-500 uppercase font-bold">Waktu</span>
+                    <span id="transaction-detail-time" class="font-bold text-slate-800">-</span>
+                </div>
+                <div class="bg-gradient-to-r from-slate-50 to-blue-50 p-3 rounded-2xl border border-slate-100">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Total</div>
+                    <div id="transaction-detail-amount" class="text-2xl font-black text-rose-600">-</div>
+                </div>
+            </div>
+
+            <div class="space-y-2">
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Rincian Item</div>
+                <div id="transaction-detail-items" class="bg-slate-50 rounded-2xl p-3 border border-slate-100 divide-y divide-slate-100"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC ENGINE -->
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/modules/superadmin.js"></script>
+    <script src="js/modules/admin-pesantren.js"></script>
+    <script src="js/modules/kasir.js"></script>
+    <script src="js/modules/wali.js"></script>
+</body>
+</html>
