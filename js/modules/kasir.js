@@ -334,6 +334,8 @@ function updateKasirSantriCard() {
     const subEl = document.getElementById('kasir-santri-sub');
     const balEl = document.getElementById('kasir-santri-balance');
 
+    if (!card || !nameEl || !subEl || !balEl) return;
+
     const santri = state.activeKasirSantri;
 
     if (santri) {
@@ -427,6 +429,11 @@ async function handleCheckout() {
             return;
         }
 
+        if ((selectedSantri.status || 'Active').toLowerCase() !== 'active') {
+            showAlert(`Kartu atas nama <b>${selectedSantri.full_name || selectedSantri.name}</b> sedang diblokir!`, 'error');
+            return;
+        }
+
         const currentBalance = Number(selectedSantri.saldo ?? selectedSantri.balance ?? 0);
         if (currentBalance < totalCost) {
             showAlert(`Saldo santri tidak cukup! Saldo: Rp ${currentBalance.toLocaleString('id-ID')}, Total: Rp ${totalCost.toLocaleString('id-ID')}`, 'error');
@@ -448,11 +455,6 @@ async function handleCheckout() {
         selectedSantri.saldo = newBalance;
         selectedSantri.balance = newBalance;
 
-        if (state.activeKasirSantri) {
-            state.activeKasirSantri.saldo = newBalance;
-            state.activeKasirSantri.balance = newBalance;
-        }
-
         const santriInList = (state.santriList || []).find(s => String(s.id) === String(selectedSantri.id));
         if (santriInList) {
             santriInList.saldo = newBalance;
@@ -472,11 +474,12 @@ async function handleCheckout() {
         }
     }
 
-    // 3. INSERT TRANSAKSI BERSIH (HANYA FIELD BERIKUT HARUS SESUAI SKEMA SUPABASE)
+    // 3. INSERT TRANSAKSI BERSIH
     const currentSantriId = selectedSantri ? String(selectedSantri.id) : null;
     const payload = {
         santri_id: currentSantriId,
         total_amount: Number(totalCost),
+        type: paymentMethod === 'rfid' ? 'RFID' : 'Cash',
         items: state.cart.map(item => ({
             name: item.name,
             qty: Number(item.qty || 1),
@@ -500,18 +503,30 @@ async function handleCheckout() {
 
     showAlert(successMessage, 'success');
 
-    // 4. RESET KERANJANG & SYNC UI
+    // 4. RESET KERANJANG, RESET DATA SANTRI TERPILIH (SEBELUM & SESUDAH SYNC), & UPDATE UI
     state.cart = [];
-    const rfidInput = document.getElementById('kasir-rfid-input');
-    if (rfidInput) rfidInput.value = '';
+    state.activeKasirSantri = null;
+    state.selectedSantri = null;
 
+    const resetSantriUI = () => {
+        state.activeKasirSantri = null;
+        state.selectedSantri = null;
+        const rfidInput = document.getElementById('kasir-rfid-input');
+        if (rfidInput) rfidInput.value = '';
+        updateKasirSantriCard();
+    };
+
+    resetSantriUI();
     renderCart();
-    updateKasirSantriCard();
+
     await loadProducts();
     await loadKasirTransactionHistory();
 
     if (typeof loadSantriData === 'function') await loadSantriData();
     if (typeof loadSantri === 'function') await loadSantri();
+
+    // Paksa reset ulang setelah semua data selesai di-sync
+    resetSantriUI();
 }
 
 async function loadKasirTransactionHistory() {
@@ -534,45 +549,260 @@ async function loadKasirTransactionHistory() {
     }
 }
 
+function getKasirHistoryDateKey(createdAt) {
+    if (!createdAt) return '';
+    const date = new Date(createdAt);
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function getKasirPaymentMethod(item) {
+    const rawType = String(item.type || item.payment_method || item.payment_type || '').trim().toLowerCase();
+    if (rawType === 'top-up' || rawType === 'topup' || rawType === 'top_up') return 'Top-Up';
+    if (['rfid', 'tap', 'tap rfid', 'saldo'].includes(rawType) || item.payment_type === 'rfid') return 'RFID';
+    if (['cash', 'tunai', 'cash / tunai'].includes(rawType) || item.payment_type === 'cash') return 'Cash';
+    if (rawType === 'kasir / pos' || rawType === 'belanja' || rawType === 'purchase') {
+        return item.santri_id ? 'RFID' : 'Cash';
+    }
+    return item.santri_id ? 'RFID' : 'Cash';
+}
+
+function bindKasirHistoryFilters() {
+    if (!state.kasirHistoryState) {
+        state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+    }
+
+    const quickButtons = document.querySelectorAll('[data-kasir-history-filter]');
+    quickButtons.forEach(button => {
+        if (button.dataset.bound === 'true') return;
+        button.dataset.bound = 'true';
+        button.onclick = () => {
+            state.kasirHistoryState.quick = button.dataset.kasirHistoryFilter || 'all';
+            state.kasirHistoryState.dateFrom = '';
+            state.kasirHistoryState.dateTo = '';
+            const dateFrom = document.getElementById('kasir-history-date-from');
+            const dateTo = document.getElementById('kasir-history-date-to');
+            if (dateFrom) dateFrom.value = '';
+            if (dateTo) dateTo.value = '';
+            state.kasirHistoryState.page = 1;
+            renderKasirTransactionHistory();
+        };
+    });
+
+    const dateFrom = document.getElementById('kasir-history-date-from');
+    const dateTo = document.getElementById('kasir-history-date-to');
+    [dateFrom, dateTo].forEach(input => {
+        if (!input || input.dataset.bound === 'true') return;
+        input.dataset.bound = 'true';
+        input.addEventListener('change', () => {
+            state.kasirHistoryState.quick = 'all';
+            state.kasirHistoryState.dateFrom = dateFrom?.value || '';
+            state.kasirHistoryState.dateTo = dateTo?.value || '';
+            state.kasirHistoryState.page = 1;
+            renderKasirTransactionHistory();
+        });
+    });
+
+    const resetBtn = document.getElementById('kasir-history-reset');
+    if (resetBtn && resetBtn.dataset.bound !== 'true') {
+        resetBtn.dataset.bound = 'true';
+        resetBtn.onclick = () => {
+            state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+            if (dateFrom) dateFrom.value = '';
+            if (dateTo) dateTo.value = '';
+            renderKasirTransactionHistory();
+        };
+    }
+
+    const prevBtn = document.getElementById('kasir-history-prev');
+    const nextBtn = document.getElementById('kasir-history-next');
+    if (prevBtn && prevBtn.dataset.bound !== 'true') {
+        prevBtn.dataset.bound = 'true';
+        prevBtn.onclick = () => {
+            if (state.kasirHistoryState.page > 1) {
+                state.kasirHistoryState.page -= 1;
+                renderKasirTransactionHistory();
+            }
+        };
+    }
+    if (nextBtn && nextBtn.dataset.bound !== 'true') {
+        nextBtn.dataset.bound = 'true';
+        nextBtn.onclick = () => {
+            const filtered = getFilteredKasirHistory();
+            const totalPages = Math.max(1, Math.ceil(filtered.length / state.kasirHistoryState.pageSize));
+            if (state.kasirHistoryState.page < totalPages) {
+                state.kasirHistoryState.page += 1;
+                renderKasirTransactionHistory();
+            }
+        };
+    }
+}
+
+function getFilteredKasirHistory() {
+    const history = state.kasirTransactionHistory || [];
+    const filterState = state.kasirHistoryState || { quick: 'all', dateFrom: '', dateTo: '' };
+    const now = new Date();
+    const today = getKasirHistoryDateKey(now);
+
+    return history.filter(item => {
+        const dateKey = getKasirHistoryDateKey(item.created_at);
+        if (!dateKey) return false;
+
+        if (filterState.dateFrom || filterState.dateTo) {
+            const from = filterState.dateFrom || '0000-00-00';
+            const to = filterState.dateTo || '9999-12-31';
+            return dateKey >= from && dateKey <= to;
+        }
+
+        if (filterState.quick === 'today') return dateKey === today;
+        if (filterState.quick === 'week') {
+            const weekAgo = new Date(now);
+            weekAgo.setDate(now.getDate() - 6);
+            return dateKey >= getKasirHistoryDateKey(weekAgo) && dateKey <= today;
+        }
+        return true;
+    });
+}
+
 function renderKasirTransactionHistory() {
     const tbody = document.getElementById('kasir-transaction-history-body');
     if (!tbody) return;
 
-    const history = state.kasirTransactionHistory || [];
+    bindKasirHistoryFilters();
+    const history = getFilteredKasirHistory();
+    const filterState = state.kasirHistoryState;
+    const totalPages = Math.max(1, Math.ceil(history.length / filterState.pageSize));
+    filterState.page = Math.min(filterState.page, totalPages);
+
     if (history.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400 text-xs">Belum ada transaksi kantin untuk saat ini.</td></tr>';
-        return;
+        tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400 text-xs">Tidak ada transaksi pada filter yang dipilih.</td></tr>';
+    } else {
+        const startIndex = (filterState.page - 1) * filterState.pageSize;
+        const paginated = history.slice(startIndex, startIndex + filterState.pageSize);
+
+        tbody.innerHTML = paginated.map((item) => {
+            const createdAt = item.created_at || new Date().toISOString();
+            const method = getKasirPaymentMethod(item);
+            const total = Number(item.total_amount ?? item.amount ?? 0);
+            const items = Array.isArray(item.items) ? item.items : (typeof item.items === 'string' ? (() => { try { return JSON.parse(item.items); } catch (_) { return []; } })() : []);
+            const itemSummary = items.slice(0, 2).map(i => i.name || i.product_name || i.item_name).filter(Boolean).join(', ');
+            const santri = (state.santriList || []).find(s => String(s.id) === String(item.santri_id));
+            const santriName = santri ? (santri.full_name || santri.name) : '';
+            const subText = santriName || itemSummary || item.kasir_name || 'Kantin Pesantren';
+
+            const badgeClass = method === 'RFID'
+                ? 'bg-indigo-100 text-indigo-700'
+                : method === 'Top-Up'
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-emerald-700';
+
+            return `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">${new Date(createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-bold text-slate-800 text-xs">Kantin Pesantren</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 truncate max-w-[220px]">${subText}</div>
+                    </td>
+                    <td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${badgeClass}">${method}</span></td>
+                    <td class="px-4 py-3 font-bold text-slate-900 text-xs text-right whitespace-nowrap">Rp ${total.toLocaleString('id-ID')}</td>
+                </tr>
+            `;
+        }).join('');
     }
 
-    tbody.innerHTML = history.map((item) => {
-        const createdAt = item.created_at || new Date().toISOString();
-        const paymentType = item.payment_type === 'cash' ? 'Cash / Tunai' : (item.payment_type ? 'RFID / Tap Kartu' : 'Kasir / POS');
-        const total = Number(item.total_amount ?? item.amount ?? 0);
+    const startIndex = history.length === 0 ? 0 : (filterState.page - 1) * filterState.pageSize + 1;
+    const endIndex = history.length === 0 ? 0 : Math.min(filterState.page * filterState.pageSize, history.length);
+    const pageInfo = document.getElementById('kasir-history-page-info');
+    const pageLabel = document.getElementById('kasir-history-page-label');
+    const prevBtn = document.getElementById('kasir-history-prev');
+    const nextBtn = document.getElementById('kasir-history-next');
+    if (pageInfo) pageInfo.textContent = `Menampilkan ${startIndex} - ${endIndex} dari ${history.length} transaksi`;
+    if (pageLabel) pageLabel.textContent = `Hal ${filterState.page} / ${totalPages}`;
+    if (prevBtn) prevBtn.disabled = filterState.page === 1;
+    if (nextBtn) nextBtn.disabled = filterState.page >= totalPages;
 
-        return `
-            <tr class="hover:bg-slate-50">
-                <td class="px-4 py-3 text-xs text-slate-600">${new Date(createdAt).toLocaleString('id-ID')}</td>
-                <td class="px-4 py-3 font-bold text-slate-800 text-xs">Kantin Pesantren</td>
-                <td class="px-4 py-3 text-xs font-semibold ${item.payment_type === 'cash' ? 'text-amber-600' : 'text-blue-600'}">${paymentType}</td>
-                <td class="px-4 py-3 font-bold text-slate-900 text-xs">Rp ${total.toLocaleString('id-ID')}</td>
-            </tr>
-        `;
-    }).join('');
+    document.querySelectorAll('[data-kasir-history-filter]').forEach(button => {
+        const active = (filterState.quick === (button.dataset.kasirHistoryFilter || 'all')) && !filterState.dateFrom && !filterState.dateTo;
+        button.className = `kasir-history-filter px-3 py-2 rounded-xl text-xs font-bold ${active ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200'}`;
+    });
 }
 
-function setKasirTab(panelName) {
-    const catalogPanel = document.getElementById('kasirCatalogPanel');
-    const historyPanel = document.getElementById('kasirHistoryPanel');
-    const tabCatalog = document.getElementById('kasirTabCatalog');
-    const tabHistory = document.getElementById('kasirTabHistory');
+// =========================================================================
+// INTEGRASI HARDWARE ESP32 (SUPABASE REALTIME LISTENER)
+// =========================================================================
+let rfidRealtimeChannel = null;
 
-    if (!catalogPanel || !historyPanel || !tabCatalog || !tabHistory) return;
+function initKasirRfidRealtime() {
+    if (typeof supabaseClient === 'undefined') return;
+    if (rfidRealtimeChannel) return;
 
-    const isHistory = panelName === 'history';
-    catalogPanel.classList.toggle('hidden', isHistory);
-    historyPanel.classList.toggle('hidden', !isHistory);
-    tabCatalog.className = `kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold ${isHistory ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-blue-600 text-white'}`;
-    tabHistory.className = `kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold ${isHistory ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+    rfidRealtimeChannel = supabaseClient
+        .channel('kasir-rfid-listener')
+        .on(
+            'postgres_changes',
+            {
+                event: 'UPDATE',
+                schema: 'public',
+                table: 'rfid_scans',
+                filter: 'id=eq.1'
+            },
+            async (payload) => {
+                const scannedCode = (payload.new?.rfid_code || '').trim();
+                if (!scannedCode) return;
+
+                console.log('[HARDWARE TAP] RFID Terdeteksi:', scannedCode);
+
+                // 1. Masukkan UID ke kolom input kasir
+                const rfidInput = document.getElementById('kasir-rfid-input');
+                if (rfidInput) {
+                    rfidInput.value = scannedCode;
+                }
+
+                // 2. Otomatis pindah metode pembayaran ke RFID
+                state.paymentMethod = 'rfid';
+                if (typeof bindKasirPaymentButtons === 'function') {
+                    bindKasirPaymentButtons();
+                }
+
+                // 3. Jalankan pencarian & tarik saldo terbaru santri
+                await onKasirScanRfid();
+
+                // 4. Beri notifikasi & validasi status kartu / saldo saat tap
+                if (state.activeKasirSantri) {
+                    const nama = state.activeKasirSantri.full_name || state.activeKasirSantri.name;
+                    const statusKartu = (state.activeKasirSantri.status || 'Active').toLowerCase();
+
+                    if (statusKartu !== 'active') {
+                        state.activeKasirSantri = null;
+                        updateKasirSantriCard();
+                        showAlert(`Kartu milik <b>${nama}</b> dalam status <b>DIBLOKIR</b>!`, 'error');
+                    } else {
+                        const saldoSantri = Number(state.activeKasirSantri.saldo ?? state.activeKasirSantri.balance ?? 0);
+                        const totalBelanja = (state.cart || []).reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.qty || 1)), 0);
+
+                        if (totalBelanja > 0 && saldoSantri < totalBelanja) {
+                            showAlert(`Kartu <b>${nama}</b> terbaca, namun saldo (Rp ${saldoSantri.toLocaleString('id-ID')}) kurang dari total belanja (Rp ${totalBelanja.toLocaleString('id-ID')})!`, 'error');
+                        } else {
+                            showAlert(`Kartu Terbaca: <b>${nama}</b> berhasil dipilih!`, 'success');
+                        }
+                    }
+                } else {
+                    showAlert(`Kartu RFID (<b>${scannedCode}</b>) belum terdaftar pada santri mana pun!`, 'error');
+                }
+
+                // 5. Kosongkan kembali rfid_scans agar tap kartu yang sama berikutnya tetap terpicu
+                await supabaseClient
+                    .from('rfid_scans')
+                    .update({ rfid_code: '' })
+                    .eq('id', 1);
+            }
+        )
+        .subscribe((status) => {
+            console.log('[REALTIME STATUS] RFID Listener:', status);
+        });
 }
 
 window.loadProducts = loadProducts;
@@ -593,3 +823,82 @@ window.renderKasirTransactionHistory = renderKasirTransactionHistory;
 window.setKasirTab = setKasirTab;
 window.bindKasirProductSearch = bindKasirProductSearch;
 window.bindKasirPaymentButtons = bindKasirPaymentButtons;
+window.setKasirHistoryQuickFilter = setKasirHistoryQuickFilter;
+window.setKasirHistoryDateRange = setKasirHistoryDateRange;
+window.resetKasirHistoryFilter = resetKasirHistoryFilter;
+window.changeKasirHistoryPage = changeKasirHistoryPage;
+window.bindKasirHistoryFilters = bindKasirHistoryFilters;
+window.getFilteredKasirHistory = getFilteredKasirHistory;
+
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        bindKasirHistoryFilters();
+        initKasirRfidRealtime();
+    }, 800);
+});
+
+function setKasirHistoryQuickFilter(range) {
+    if (!state.kasirHistoryState) state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+    state.kasirHistoryState.quick = range || 'all';
+    state.kasirHistoryState.dateFrom = '';
+    state.kasirHistoryState.dateTo = '';
+    state.kasirHistoryState.page = 1;
+
+    const dateFrom = document.getElementById('kasir-history-date-from');
+    const dateTo = document.getElementById('kasir-history-date-to');
+    if (dateFrom) dateFrom.value = '';
+    if (dateTo) dateTo.value = '';
+    renderKasirTransactionHistory();
+}
+
+function setKasirHistoryDateRange(value, side) {
+    if (!state.kasirHistoryState) state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+    if (side === 'from') state.kasirHistoryState.dateFrom = value || '';
+    if (side === 'to') state.kasirHistoryState.dateTo = value || '';
+    state.kasirHistoryState.quick = 'all';
+    state.kasirHistoryState.page = 1;
+    renderKasirTransactionHistory();
+}
+
+function resetKasirHistoryFilter() {
+    state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+    const dateFrom = document.getElementById('kasir-history-date-from');
+    const dateTo = document.getElementById('kasir-history-date-to');
+    if (dateFrom) dateFrom.value = '';
+    if (dateTo) dateTo.value = '';
+    renderKasirTransactionHistory();
+}
+
+function changeKasirHistoryPage(direction) {
+    if (!state.kasirHistoryState) state.kasirHistoryState = { page: 1, pageSize: 10, quick: 'all', dateFrom: '', dateTo: '' };
+    const filtered = getFilteredKasirHistory();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.kasirHistoryState.pageSize));
+    const nextPage = state.kasirHistoryState.page + Number(direction || 0);
+    if (nextPage >= 1 && nextPage <= totalPages) {
+        state.kasirHistoryState.page = nextPage;
+        renderKasirTransactionHistory();
+    }
+}
+
+function setKasirTab(panelName) {
+    const catalogPanel = document.getElementById('kasirCatalogPanel');
+    const historyPanel = document.getElementById('kasirHistoryPanel');
+    const catalogTab = document.getElementById('kasirTabCatalog');
+    const historyTab = document.getElementById('kasirTabHistory');
+
+    if (!catalogPanel || !historyPanel || !catalogTab || !historyTab) return;
+
+    const showHistory = panelName === 'history';
+    catalogPanel.classList.toggle('hidden', showHistory);
+    historyPanel.classList.toggle('hidden', !showHistory);
+
+    if (showHistory) {
+        catalogTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200';
+        historyTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
+        bindKasirHistoryFilters();
+        renderKasirTransactionHistory();
+    } else {
+        catalogTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
+        historyTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200';
+    }
+}

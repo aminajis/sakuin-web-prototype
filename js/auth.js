@@ -27,12 +27,19 @@ async function showScreen(screenId) {
         bindKasirProductSearch();
         bindProductPaginationControls();
         bindKasirPaymentButtons();
+        bindKasirHistoryFilters();
         setKasirTab('catalog');
 
         const catalogTab = document.getElementById('kasirTabCatalog');
         const historyTab = document.getElementById('kasirTabHistory');
-        if (catalogTab) catalogTab.onclick = () => setKasirTab('catalog');
-        if (historyTab) historyTab.onclick = () => setKasirTab('history');
+        if (catalogTab && catalogTab.dataset.boundTab !== 'true') {
+            catalogTab.dataset.boundTab = 'true';
+            catalogTab.addEventListener('click', () => setKasirTab('catalog'));
+        }
+        if (historyTab && historyTab.dataset.boundTab !== 'true') {
+            historyTab.dataset.boundTab = 'true';
+            historyTab.addEventListener('click', () => setKasirTab('history'));
+        }
     }
 
     if (screenId === 'screen-admin') {
@@ -63,6 +70,14 @@ function renderHeaderUser() {
     renderAdminSchoolHeader();
 }
 
+function normalizeIndoPhone(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('62')) return '0' + digits.slice(2);
+    if (digits.startsWith('8')) return '0' + digits;
+    return digits;
+}
+
 async function handleLogin(e) {
     e.preventDefault();
 
@@ -77,9 +92,7 @@ async function handleLogin(e) {
     }
 
     const normalizedInput = username.toLowerCase();
-    const normalizedPhone = normalizedInput.replace(/\D/g, '');
-    
-    // Normalisasi pencarian nama: hapus titik & ubah spasi ganda ("Bpk.Zaldi" -> "Bpk Zaldi")
+    const normalizedPhone = normalizeIndoPhone(normalizedInput);
     const cleanSearchName = normalizedInput.replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
     const alphaNumericInput = normalizedInput.replace(/[^a-z0-9]/g, '');
 
@@ -109,8 +122,9 @@ async function handleLogin(e) {
                     const normalizedValue = String(value ?? '').trim().toLowerCase();
                     if (!normalizedValue) return false;
                     const cleanValue = normalizedValue.replace(/[^a-z0-9]/g, '');
-                    return normalizedValue === normalizedInput || 
-                           (normalizedPhone && normalizedValue.replace(/\D/g, '') === normalizedPhone) ||
+                    const valPhone = normalizeIndoPhone(normalizedValue);
+                    return normalizedValue === normalizedInput ||
+                           (normalizedPhone && valPhone && valPhone === normalizedPhone) ||
                            (cleanValue && cleanValue === alphaNumericInput);
                 });
 
@@ -145,30 +159,40 @@ async function handleLogin(e) {
         }
     }
 
-    // 2. CEK LOGIN WALI SANTRI DI TABEL SANTRI
+    // 2. CEK LOGIN WALI SANTRI DI TABEL SANTRI (MENDUKUNG NAMA WALI, NO. HP/WA, & NIS)
     try {
         const { data: waliData, error: waliError } = await supabaseClient
             .from('santri')
             .select('*')
-            .or(`parent_phone.eq.${username},parent_name.ilike.%${cleanSearchName}%,parent_name.ilike.%${username}%,nis.eq.${username}`);
+            .limit(500);
 
         if (!waliError && Array.isArray(waliData)) {
             const validChildren = waliData.filter((child) => {
                 const passwordMatches = String(child.parent_password ?? '').trim() === password;
+                if (!passwordMatches) return false;
+
                 const normalizedParentPhone = String(child.parent_phone ?? '').trim().toLowerCase();
+                const parentPhoneIndo = normalizeIndoPhone(normalizedParentPhone);
                 const normalizedParentName = String(child.parent_name ?? '').trim().toLowerCase();
                 const normalizedNis = String(child.nis ?? '').trim().toLowerCase();
-
-                // Pembandingan berbasis karakter alfa-numerik murni ("bpkzaldi" vs "bpkzaldi")
                 const cleanParentName = normalizedParentName.replace(/[^a-z0-9]/g, '');
 
-                const isMatch = normalizedParentPhone === normalizedInput ||
-                    normalizedParentName.includes(cleanSearchName) ||
-                    (alphaNumericInput.length > 2 && cleanParentName.includes(alphaNumericInput)) ||
-                    normalizedNis === normalizedInput ||
-                    (normalizedPhone && normalizedParentPhone.replace(/\D/g, '') === normalizedPhone);
+                const isPhoneMatch = Boolean(
+                    normalizedPhone &&
+                    normalizedPhone.length >= 9 &&
+                    parentPhoneIndo === normalizedPhone
+                );
 
-                return passwordMatches && isMatch;
+                const isNameMatch = Boolean(
+                    cleanSearchName &&
+                    isNaN(Number(cleanSearchName)) &&
+                    (normalizedParentName.includes(cleanSearchName) ||
+                    (alphaNumericInput.length > 2 && cleanParentName.includes(alphaNumericInput)))
+                );
+
+                const isNisMatch = Boolean(normalizedNis && normalizedNis === normalizedInput);
+
+                return isPhoneMatch || isNameMatch || isNisMatch;
             });
 
             if (validChildren.length > 0) {

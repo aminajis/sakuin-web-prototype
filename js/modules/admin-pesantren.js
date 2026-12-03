@@ -82,8 +82,6 @@ async function loadKasir() {
 }
 
 async function loadDashboardAdminMetrics() {
-    const currentUser = state.currentUser || {};
-    const currentSchoolId = Number(currentUser.school_id);
     const statEl = document.getElementById('statTransaksiHariIni') ||
         document.getElementById('stat-today-tx') ||
         document.querySelector('[data-stat="transaksi-hari-ini"]');
@@ -136,11 +134,12 @@ async function handleTopUpSubmit(e) {
     const santri = state.santriList.find(s => String(s.id) === String(selectedId));
     if (!santri) return;
 
-    const newBalance = (parseInt(santri.balance) || 0) + amount;
+    const currentBal = parseInt(santri.balance ?? santri.saldo ?? 0) || 0;
+    const newBalance = currentBal + amount;
 
     const { error } = await supabaseClient
         .from('santri')
-        .update({ balance: newBalance })
+        .update({ balance: newBalance, saldo: newBalance })
         .eq('id', santri.id);
 
     if (error) {
@@ -172,8 +171,10 @@ async function handleSaveSantri(event) {
     const form = event.target;
 
     const elSaldo = document.getElementById('santriSaldoAwal') ||
+        document.getElementById('add-santri-saldo') ||
         form?.querySelector('[name="saldo"]') ||
-        form?.querySelector('[name="saldo_awal"]');
+        form?.querySelector('[name="saldo_awal"]') ||
+        form?.querySelector('[name="balance"]');
     const rawSaldo = elSaldo ? elSaldo.value : '50000';
     const parsedSaldo = parseInt(String(rawSaldo).replace(/[^0-9]/g, ''), 10) || 0;
 
@@ -184,9 +185,9 @@ async function handleSaveSantri(event) {
             form?.querySelector('[name="full_name"]')?.value || '';
         const nis = form?.querySelector('#add-santri-nis')?.value || form?.querySelector('[name="nis"]')?.value || '';
         const kelas = form?.querySelector('#add-santri-kelas')?.value || form?.querySelector('[name="kelas"]')?.value || '';
-        const rfid = form?.querySelector('#add-santri-rfid')?.value ||
+        const rfid = (form?.querySelector('#add-santri-rfid')?.value ||
             form?.querySelector('[name="rfid"]')?.value ||
-            form?.querySelector('[name="rfid_tag"]')?.value || '';
+            form?.querySelector('[name="rfid_tag"]')?.value || '').trim().toUpperCase();
         const wali = form?.querySelector('#add-santri-wali')?.value ||
             form?.querySelector('#add-santri-wali-name')?.value ||
             form?.querySelector('[name="parent_name"]')?.value || '';
@@ -211,10 +212,12 @@ async function handleSaveSantri(event) {
             parent_phone: phone,
             parent_password: pass,
             saldo: parsedSaldo,
-            school_id: 8
+            balance: parsedSaldo,
+            status: 'Active',
+            school_id: Number(state.currentUser?.school_id || 8)
         };
 
-        const { data, error } = await supabaseClient
+        const { error } = await supabaseClient
             .from('santri')
             .insert([payload])
             .select();
@@ -226,10 +229,8 @@ async function handleSaveSantri(event) {
 
         form.reset();
         closeModal('modal-add-santri');
-        if (typeof renderSantriTable === 'function') await renderSantriTable();
-        if (typeof loadDashboardAdminMetrics === 'function') await loadDashboardAdminMetrics();
-        if (typeof loadSantri === 'function') await loadSantri();
-        showAlert('Santri berhasil ditambahkan!', 'success');
+        await loadSantriData();
+        showAlert(`Santri <b>${nama}</b> (Saldo Awal: Rp ${parsedSaldo.toLocaleString('id-ID')}) berhasil ditambahkan!`, 'success');
     } catch (err) {
         showAlert('Gagal menambahkan santri baru: ' + err.message, 'error');
     }
@@ -244,10 +245,10 @@ function openEditSantriModal(id) {
     if (!santri) return;
 
     document.getElementById('edit-santri-old-rfid').value = santri.id;
-    document.getElementById('edit-santri-name').value = santri.full_name || santri.name || '';
+    document.getElementById('edit-santri-name').value = santri.full_name || santri.name || santri.nama || '';
     document.getElementById('edit-santri-nis').value = santri.nis || '';
     document.getElementById('edit-santri-kelas').value = santri.kelas || santri.class_name || '';
-    document.getElementById('edit-santri-rfid').value = santri.rfid_code || '';
+    document.getElementById('edit-santri-rfid').value = santri.rfid_code || santri.rfid_tag || '';
     document.getElementById('edit-santri-wali').value = santri.parent_name || santri.wali || '';
     document.getElementById('edit-santri-phone').value = santri.wali_phone || santri.parent_phone || santri.phone || '';
     document.getElementById('edit-santri-pass').value = santri.parent_password || '';
@@ -261,16 +262,18 @@ async function handleEditSantriSubmit(e) {
     const nama = document.getElementById('edit-santri-name').value;
     const nis = document.getElementById('edit-santri-nis').value;
     const kelasInput = document.getElementById('edit-santri-kelas').value;
-    const newRfid = document.getElementById('edit-santri-rfid').value;
+    const newRfid = document.getElementById('edit-santri-rfid').value.trim().toUpperCase();
     const wali = document.getElementById('edit-santri-wali').value;
     const waliPhone = document.getElementById('edit-santri-phone').value;
     const waliPassword = document.getElementById('edit-santri-pass').value.trim();
 
     const updatePayload = {
-        nama: nama,
+        name: nama,
+        full_name: nama,
         nis: nis,
         kelas: kelasInput,
         rfid_tag: newRfid,
+        rfid_code: newRfid,
         parent_name: wali,
         parent_phone: waliPhone
     };
@@ -376,6 +379,7 @@ function renderSantriTable() {
         const rfid = santri.rfid_tag || santri.rfid_code || santri.rfid || '-';
         const status = santri.status || 'Active';
         const isAktif = status.toLowerCase() === 'active';
+        const saldoVal = santri.balance ?? santri.saldo ?? 0;
 
         return `
             <tr class="hover:bg-slate-50/80">
@@ -385,7 +389,7 @@ function renderSantriTable() {
                 </td>
                 <td class="px-6 py-4 font-mono text-xs text-blue-600 font-bold">${rfid}</td>
                 <td class="px-6 py-4">${santri.parent_name || '-'}</td>
-                <td class="px-6 py-4 font-bold text-slate-900">Rp ${(santri.balance || 0).toLocaleString('id-ID')}</td>
+                <td class="px-6 py-4 font-bold text-slate-900">Rp ${Number(saldoVal).toLocaleString('id-ID')}</td>
                 <td class="px-6 py-4">
                     <span class="text-xs px-2.5 py-1 rounded-full font-bold ${isAktif ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
                         ${status}
@@ -506,8 +510,14 @@ async function handleAddKasir(e) {
 async function deleteKasir(kasirId, namaKasir) {
     if (!confirm(`Hapus kasir ${namaKasir}?`)) return;
 
-    const { error } = await supabaseClient.from('kasir').delete().eq('id', kasirId);
-    if (!error) {
+    const { error } = await supabaseClient
+        .from('users')
+        .delete()
+        .eq('id', kasirId);
+
+    if (error) {
+        showAlert('Gagal menghapus kasir: ' + error.message, 'error');
+    } else {
         showAlert(`Kasir <b>${namaKasir}</b> berhasil dihapus!`, 'success');
         await loadKasirData();
     }
@@ -592,7 +602,7 @@ function selectSantriForTopUp(santri) {
 function calculateTopUpPreview() {
     const id = document.getElementById('topup-santri-id').value;
     const santri = state.santriList.find(s => String(s.id) === String(id));
-    const currentBalance = santri ? (parseInt(santri.balance) || 0) : 0;
+    const currentBalance = santri ? (parseInt(santri.balance ?? santri.saldo) || 0) : 0;
 
     const amountInput = parseInt(document.getElementById('topup-amount').value) || 0;
     const finalBalance = currentBalance + amountInput;

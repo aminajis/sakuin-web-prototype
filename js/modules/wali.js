@@ -83,9 +83,15 @@ async function renderWaliDashboard() {
     if (!state.waliState) {
         state.waliState = {
             filterRange: 'all',
+            dateFrom: '',
+            dateTo: '',
             currentPage: 1,
-            pageSize: 5
+            pageSize: 10
         };
+    } else {
+        state.waliState.pageSize = 10;
+        if (!Object.prototype.hasOwnProperty.call(state.waliState, 'dateFrom')) state.waliState.dateFrom = '';
+        if (!Object.prototype.hasOwnProperty.call(state.waliState, 'dateTo')) state.waliState.dateTo = '';
     }
 
     const currentPhone = String(state.currentUser?.phone || state.currentUser?.username || '').trim();
@@ -133,9 +139,30 @@ async function renderWaliDashboard() {
     let transactionsList = rawTx || [];
 
     const now = new Date();
-    if (state.waliState.filterRange === 'week') {
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(now.getDate() - 7);
+    if (state.waliState.dateFrom || state.waliState.dateTo) {
+        const dateKey = tx => {
+            const d = new Date(tx.created_at);
+            if (Number.isNaN(d.getTime())) return '';
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+        const from = state.waliState.dateFrom || '0000-00-00';
+        const to = state.waliState.dateTo || '9999-99-99';
+        transactionsList = transactionsList.filter(tx => {
+            const key = dateKey(tx);
+            return key && key >= from && key <= to;
+        });
+    } else if (state.waliState.filterRange === 'today') {
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        transactionsList = transactionsList.filter(tx => {
+            const d = new Date(tx.created_at);
+            if (Number.isNaN(d.getTime())) return false;
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            return key === today;
+        });
+    } else if (state.waliState.filterRange === 'week') {
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+        sevenDaysAgo.setDate(now.getDate() - 6);
         transactionsList = transactionsList.filter(tx => new Date(tx.created_at) >= sevenDaysAgo);
     } else if (state.waliState.filterRange === 'month') {
         transactionsList = transactionsList.filter(tx => {
@@ -212,16 +239,19 @@ async function renderWaliDashboard() {
                         <p class="text-xs text-slate-400">Laporan pembelian barang, jam transaksi, dan kasir bertugas</p>
                     </div>
 
-                    <div class="bg-slate-100 p-1 rounded-2xl flex space-x-1 shrink-0 self-start sm:self-auto">
-                        <button onclick="setWaliFilter('all')" class="px-3 py-1 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'all' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
-                            Semua
-                        </button>
-                        <button onclick="setWaliFilter('week')" class="px-3 py-1 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'week' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
-                            7 Hari Ini
-                        </button>
-                        <button onclick="setWaliFilter('month')" class="px-3 py-1 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'month' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">
-                            Bulan Ini
-                        </button>
+                    <div class="flex flex-wrap items-end gap-2 shrink-0 self-start sm:self-auto">
+                        <div class="bg-slate-100 p-1 rounded-2xl flex space-x-1">
+                            <button onclick="setWaliFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'all' && !state.waliState.dateFrom && !state.waliState.dateTo ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Semua</button>
+                            <button onclick="setWaliFilter('today')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'today' && !state.waliState.dateFrom && !state.waliState.dateTo ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">Hari Ini</button>
+                            <button onclick="setWaliFilter('week')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${state.waliState.filterRange === 'week' && !state.waliState.dateFrom && !state.waliState.dateTo ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}">7 Hari Terakhir</button>
+                        </div>
+                        <label class="text-[10px] font-bold text-slate-500">Dari
+                            <input type="date" value="${state.waliState.dateFrom || ''}" onchange="setWaliDateRange(this.value, 'from')" class="mt-1 block rounded-xl border border-slate-200 px-2 py-1.5 text-xs text-slate-700">
+                        </label>
+                        <label class="text-[10px] font-bold text-slate-500">Sampai
+                            <input type="date" value="${state.waliState.dateTo || ''}" onchange="setWaliDateRange(this.value, 'to')" class="mt-1 block rounded-xl border border-slate-200 px-2 py-1.5 text-xs text-slate-700">
+                        </label>
+                        <button onclick="resetWaliFilter()" class="mb-0.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100">Reset Filter</button>
                     </div>
                 </div>
 
@@ -229,7 +259,10 @@ async function renderWaliDashboard() {
                     ${paginatedList.length === 0 ? `
                         <div class="text-center py-10 text-slate-400 text-xs">Tidak ada riwayat transaksi pada rentang waktu ini.</div>
                     ` : paginatedList.map(tx => {
-                        const isTopUp = tx.type === 'Top-Up';
+                        const isTopUp = String(tx.type || '').toLowerCase() === 'top-up' || String(tx.type || '').toLowerCase() === 'topup';
+                        const rawMethod = String(tx.type || tx.payment_method || tx.payment_type || '').toLowerCase();
+                        const method = isTopUp ? 'Top-Up' : (['cash', 'tunai'].includes(rawMethod) || tx.payment_type === 'cash' ? 'Cash' : 'RFID');
+                        const methodBadgeClass = method === 'RFID' ? 'bg-indigo-100 text-indigo-700' : method === 'Top-Up' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
                         const dateObj = new Date(tx.created_at);
                         const dateFormatted = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
                         const timeFormatted = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -242,6 +275,7 @@ async function renderWaliDashboard() {
                                         <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg ${isTopUp ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
                                             ${isTopUp ? '+ TOP-UP SALDO' : '- BELANJA KANTIN'}
                                         </span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${methodBadgeClass}">${method}</span>
                                         <span class="text-xs text-slate-400">Petugas/Kasir: <b>${tx.kasir_name || 'Kantin'}</b></span>
                                     </div>
                                     <div class="text-[11px] font-semibold text-slate-400">
@@ -307,12 +341,33 @@ async function renderWaliDashboard() {
 
 async function setWaliFilter(range) {
     state.waliState.filterRange = range;
+    state.waliState.dateFrom = '';
+    state.waliState.dateTo = '';
+    state.waliState.currentPage = 1;
+    await renderWaliDashboard();
+}
+
+async function setWaliDateRange(value, side) {
+    if (side === 'from') state.waliState.dateFrom = value;
+    if (side === 'to') state.waliState.dateTo = value;
+    state.waliState.filterRange = 'all';
+    state.waliState.currentPage = 1;
+    await renderWaliDashboard();
+}
+
+async function resetWaliFilter() {
+    state.waliState.filterRange = 'all';
+    state.waliState.dateFrom = '';
+    state.waliState.dateTo = '';
     state.waliState.currentPage = 1;
     await renderWaliDashboard();
 }
 
 async function changeWaliPage(direction) {
-    state.waliState.currentPage += direction;
+    if (!state.waliState) return;
+    const nextPage = state.waliState.currentPage + Number(direction || 0);
+    if (nextPage < 1) return;
+    state.waliState.currentPage = nextPage;
     await renderWaliDashboard();
 }
 
@@ -365,3 +420,5 @@ window.setWaliFilter = setWaliFilter;
 window.changeWaliPage = changeWaliPage;
 window.openTransactionDetail = openTransactionDetail;
 window.closeTransactionDetail = closeTransactionDetail;
+window.setWaliDateRange = setWaliDateRange;
+window.resetWaliFilter = resetWaliFilter;
