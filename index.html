@@ -8,6 +8,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
@@ -45,7 +46,7 @@
     </header>
 
     <!-- MAIN CONTENT CONTAINER -->
-    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main class="flex-grow w-full mx-auto py-6">
 
         <!-- ALERT BANNER -->
         <div id="alert-container" class="mb-4 hidden"></div>
@@ -250,102 +251,156 @@
             </div>
         </div>
 
- <!-- 3. DASHBOARD ADMIN PESANTREN -->
-        <section id="screen-admin" class="space-y-6 hidden">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div>
-                    <span id="admin-school-name" class="text-xs font-bold text-blue-600 uppercase tracking-wider">Pesantren</span>
-                    <h1 class="text-2xl font-bold text-slate-900">Dashboard Admin Pesantren</h1>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <button onclick="openModal('modal-add-santri')" class="bg-[#16325B] hover:bg-[#0D1E36] text-white font-semibold text-xs px-3.5 py-2.5 rounded-xl shadow flex items-center space-x-1.5 transition">
-                        <i class="fa-solid fa-user-plus"></i>
-                        <span>+ Tambah Santri Baru</span>
-                    </button>
-                    <button onclick="openGlobalTopUp()" class="bg-[#F3A81D] hover:bg-[#e09712] text-[#0D1E36] font-semibold text-xs px-4 py-2.5 rounded-xl shadow-md flex items-center">
-                        <i class="fa-solid fa-circle-plus mr-2"></i> Top-Up Saldo Santri
-                    </button>
-                </div>
-            </div>
+        <!-- 3. DASHBOARD ADMIN PESANTREN -->
+        <section id="screen-admin" class="hidden h-[calc(100vh-4rem)] w-full overflow-hidden">
+            <div class="flex h-full w-full items-stretch">
+                <!-- Mobile sidebar overlay -->
+                <div id="admin-sidebar-overlay" onclick="toggleAdminSidebar(false)" class="fixed inset-0 z-40 hidden bg-slate-950/40 backdrop-blur-sm lg:hidden"></div>
 
-            <!-- STATS CARDS -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-                    <p class="text-xs font-semibold text-slate-500 uppercase">Total Santri</p>
-                    <h3 id="stat-total-santri" class="text-2xl font-bold text-slate-900 mt-1">3 Santri</h3>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-                    <p class="text-xs font-semibold text-slate-500 uppercase">Kartu RFID Aktif</p>
-                    <h3 id="stat-active-cards" class="text-2xl font-bold text-emerald-600 mt-1">3 Kartu</h3>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-                    <p class="text-xs font-semibold text-slate-500 uppercase">RIWAYAT TOP UP</p>
-                    <h3 id="statTransaksiHariIni" class="text-2xl font-bold text-blue-600 mt-1">Rp 0</h3>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-                    <p class="text-xs font-semibold text-slate-500 uppercase">TOTAL SALDO SANTRI</p>
-                    <h3 id="stat-total-balance" class="text-2xl font-bold text-slate-900 mt-1">Rp 0</h3>
-                </div>
-            </div>
-
-            <!-- TABLE MANAJEMEN SANTRI & RFID -->
-            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h3 class="font-bold text-slate-800">Manajemen Kartu RFID & Santri</h3>
-                        <p class="text-xs text-slate-500">Kelola status keaktifan kartu dan informasi wali santri</p>
+                <!-- Sidebar -->
+                <aside id="admin-sidebar" class="fixed inset-y-16 left-0 z-50 w-72 -translate-x-full transform bg-[#16325B] text-white shadow-2xl transition-transform duration-300 lg:sticky lg:top-16 lg:z-20 lg:h-[calc(100vh-4rem)] lg:w-64 lg:shrink-0 lg:translate-x-0 lg:rounded-none">
+                    <div class="flex h-16 items-center justify-between border-b border-white/10 px-5">
+                        <div><p class="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-200">SAKUIN Admin</p><h2 id="admin-sidebar-school-name" class="mt-1 max-w-[12rem] truncate text-sm font-bold">Pesantren</h2></div>
+                        <button type="button" onclick="toggleAdminSidebar(false)" class="rounded-lg p-2 text-blue-100 hover:bg-white/10 lg:hidden"><i class="fa-solid fa-xmark"></i></button>
                     </div>
-                    <div class="relative">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
-                        <input id="santri-search-input" type="text" oninput="onSearchSantriTable()" placeholder="Cari Santri / NIS..." class="bg-slate-50 border border-slate-200 text-xs rounded-xl pl-8 pr-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600 w-full sm:w-56">
-                    </div>
-                </div>
+                    <nav class="space-y-1 px-3 py-5">
+                        <button type="button" onclick="switchAdminTab('beranda')" data-admin-tab="beranda" class="admin-tab-button flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold transition"><i class="fa-solid fa-house w-5 text-center"></i><span>Beranda</span></button>
+                        <button type="button" onclick="switchAdminTab('santri')" data-admin-tab="santri" class="admin-tab-button flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold transition"><i class="fa-solid fa-users-rectangle w-5 text-center"></i><span>Data Santri &amp; RFID</span></button>
+                        <button type="button" onclick="switchAdminTab('topup')" data-admin-tab="topup" class="admin-tab-button flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold transition"><i class="fa-solid fa-arrow-trend-up w-5 text-center"></i><span>Riwayat Top-Up</span></button>
+                        <button type="button" onclick="switchAdminTab('kasir')" data-admin-tab="kasir" class="admin-tab-button flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold transition"><i class="fa-solid fa-cash-register w-5 text-center"></i><span>Kelola Kasir</span></button>
+                    </nav>
+                </aside>
 
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left text-slate-600">
-                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
-                            <tr>
-                                <th class="px-6 py-3.5">Santri & NIS</th>
-                                <th class="px-6 py-3.5">ID RFID Kartu</th>
-                                <th class="px-6 py-3.5">Wali Santri (Orang Tua)</th>
-                                <th class="px-6 py-3.5">Saldo SAKUIN</th>
-                                <th class="px-6 py-3.5">Status Kartu</th>
-                                <th class="px-6 py-3.5">Aksi Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="santri-table-body" class="divide-y divide-slate-100">
-                            <!-- Rendered by JS -->
-                        </tbody>
-                    </table>
-                </div>
-                <div id="santri-pagination-container"></div>
-            </div>
+                <!-- Main content -->
+                <div class="h-full min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-7">
+                    <div class="mb-5 flex items-center justify-between gap-3"><div class="flex items-center gap-3"><button type="button" onclick="toggleAdminSidebar(true)" class="rounded-xl border border-slate-200 bg-white p-2.5 text-[#16325B] shadow-sm lg:hidden" aria-label="Buka menu"><i class="fa-solid fa-bars"></i></button><div><span id="admin-school-name" class="text-[10px] font-bold uppercase tracking-wider text-[#16325B]">Pesantren</span><h1 id="admin-page-title" class="text-xl font-extrabold text-slate-900 sm:text-2xl">Beranda</h1></div></div><div id="admin-tab-actions"></div></div>
 
-            <!-- TABEL MANAJEMEN KASIR WARUNG -->
-            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mt-6">
-                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-                    <div>
-                        <h3 class="font-bold text-slate-800">Daftar Kasir & Petugas Kantin</h3>
-                        <p class="text-xs text-slate-500">Kelola akun akses kasir warung cashless</p>
+                    <!-- Beranda -->
+                    <div id="admin-tab-beranda" class="admin-tab-panel space-y-5">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                            <button type="button" onclick="switchAdminTab('santri')" class="rounded-2xl border border-slate-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold uppercase text-slate-500">Total Santri</p>
+                                    <span class="rounded-xl bg-blue-50 p-2 text-[#16325B]"><i class="fa-solid fa-users"></i></span>
+                                </div>
+                                <h3 id="stat-total-santri" class="mt-3 text-2xl font-extrabold text-slate-900">0 Santri</h3>
+                            </button>
+                            <button type="button" onclick="drillDownRfidStatus('active')" class="rounded-2xl border border-slate-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold uppercase text-slate-500">Kartu RFID Aktif</p>
+                                    <span class="rounded-xl bg-emerald-50 p-2 text-emerald-600"><i class="fa-solid fa-id-card"></i></span>
+                                </div>
+                                <h3 id="stat-active-cards" class="mt-3 text-2xl font-extrabold text-emerald-600">0 Kartu</h3>
+                            </button>
+                            <article class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold uppercase text-slate-500">Top-Up Hari Ini</p>
+                                    <span class="rounded-xl bg-amber-50 p-2 text-[#b77900]"><i class="fa-solid fa-wallet"></i></span>
+                                </div>
+                                <h3 id="statTransaksiHariIni" class="mt-3 text-xl font-extrabold text-[#16325B]">Rp 0</h3>
+                                <p id="stat-topup-count" class="mt-1 text-xs font-semibold text-slate-500">0 transaksi</p>
+                            </article>
+                            <article class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold uppercase text-slate-500">Belanja Kantin Hari Ini</p>
+                                    <span class="rounded-xl bg-rose-50 p-2 text-rose-600"><i class="fa-solid fa-store"></i></span>
+                                </div>
+                                <h3 id="stat-canteen-total" class="mt-3 text-xl font-extrabold text-slate-900">Rp 0</h3>
+                                <div class="mt-3">
+                                    <div class="mb-1 flex justify-between text-[10px] font-bold text-slate-500">
+                                        <span>RFID <b id="stat-canteen-rfid">Rp 0</b></span>
+                                        <span>Cash <b id="stat-canteen-cash">Rp 0</b></span>
+                                    </div>
+                                    <div class="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                                        <div id="canteen-rfid-bar" class="bg-[#16325B]"></div>
+                                        <div id="canteen-cash-bar" class="bg-emerald-500"></div>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                            <section class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm lg:col-span-7">
+                                <h2 class="mb-4 font-bold text-slate-900">Tren Keuangan 7 Hari Terakhir</h2>
+                                <div class="relative h-64 w-full">
+                                    <canvas id="admin-trend-chart"></canvas>
+                                </div>
+                            </section>
+                            <div class="space-y-5 lg:col-span-5">
+                                <section class="rounded-2xl border border-slate-100 bg-white shadow-sm">
+                                    <div class="flex items-center justify-between px-5 py-4">
+                                        <h2 class="font-bold text-slate-900">Saldo Menipis (&lt; Rp 10.000)</h2>
+                                        <span id="low-balance-count" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">0</span>
+                                    </div>
+                                    <div id="low-balance-list" class="divide-y divide-slate-100 px-5"></div>
+                                    <div class="px-5 pb-4"><button type="button" onclick="showLowBalanceSantri()" class="text-xs font-bold text-[#16325B] hover:underline">Lihat Selengkapnya →</button></div>
+                                </section>
+                                <section class="rounded-2xl border border-slate-100 bg-white shadow-sm">
+                                    <div class="flex items-center justify-between px-5 py-4">
+                                        <h2 class="font-bold text-slate-900">Status Kartu Bermasalah</h2>
+                                        <span id="card-problem-count" class="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">0</span>
+                                    </div>
+                                    <div id="card-problem-list" class="divide-y divide-slate-100 px-5"></div>
+                                    <div class="px-5 pb-4"><button type="button" onclick="showProblemCards()" class="text-xs font-bold text-[#16325B] hover:underline">Lihat Selengkapnya →</button></div>
+                                </section>
+                            </div>
+                            <section class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm lg:col-span-12">
+                                <div class="flex items-center justify-between px-5 py-4">
+                                    <h2 class="font-bold text-slate-900">Live Feed Aktivitas Terbaru</h2>
+                                    <button type="button" onclick="refreshAdminFeed()" class="text-xs font-bold text-slate-500 hover:text-[#16325B]"><i class="fa-solid fa-arrows-rotate mr-1"></i>Refresh</button>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-sm">
+                                        <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Tanggal &amp; Jam</th><th class="px-5 py-3">Nama Santri</th><th class="px-5 py-3">Kantin / Keterangan</th><th class="px-5 py-3">Metode Bayar</th><th class="px-5 py-3 text-right">Nominal</th></tr></thead>
+                                        <tbody id="admin-realtime-feed" class="divide-y divide-slate-100"></tbody>
+                                    </table>
+                                </div>
+                                <div id="admin-feed-pagination"></div>
+                            </section>
+                        </div>
                     </div>
-                    <button onclick="openModal('modal-add-kasir')" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs px-3 py-2 rounded-xl">
-                        + Tambah Kasir
-                    </button>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left text-slate-600">
-                        <thead class="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
-                            <tr>
-                                <th class="px-4 py-3">Nama Kasir</th>
-                                <th class="px-4 py-3">Username Login</th>
-                                <th class="px-4 py-3">Status Akun</th>
-                                <th class="px-4 py-3">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody id="kasir-table-body" class="divide-y divide-slate-100">
-                            <!-- Rendered by JS -->
-                        </tbody>
-                    </table>
+
+                    <!-- Data Santri & RFID -->
+                    <div id="admin-tab-santri" class="admin-tab-panel hidden space-y-4">
+                        <div class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+                            <div class="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
+                                <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400"></i><input id="santri-search-input" type="text" oninput="onSearchSantriTable()" placeholder="Cari nama, NIS, atau RFID..." class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#16325B]"></div>
+                                <div class="flex flex-wrap gap-2"><button type="button" onclick="setSantriStatusFilter('all')" data-santri-status="all" class="santri-status-filter rounded-lg border px-3 py-2 text-xs font-bold">Semua</button><button type="button" onclick="setSantriStatusFilter('active')" data-santri-status="active" class="santri-status-filter rounded-lg border px-3 py-2 text-xs font-bold">RFID Aktif</button><button type="button" onclick="setSantriStatusFilter('blocked')" data-santri-status="blocked" class="santri-status-filter rounded-lg border px-3 py-2 text-xs font-bold">Terblokir</button></div>
+                            </div>
+                            <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Santri &amp; NIS</th><th class="px-5 py-3">ID RFID</th><th class="px-5 py-3">Wali</th><th class="px-5 py-3">Saldo</th><th class="px-5 py-3">Status</th><th class="px-5 py-3">Aksi</th></tr></thead><tbody id="santri-table-body" class="divide-y divide-slate-100"></tbody></table></div>
+                            <div id="santri-pagination-container"></div>
+                        </div>
+                    </div>
+
+                    <!-- Riwayat Top-Up -->
+                    <div id="admin-tab-topup" class="admin-tab-panel hidden space-y-4">
+                        <div class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+                                <div class="flex flex-wrap gap-2"><button type="button" onclick="setTopUpFilter('all')" data-topup-filter="all" class="topup-filter rounded-lg border px-3 py-2 text-xs font-bold">Semua</button><button type="button" onclick="setTopUpFilter('today')" data-topup-filter="today" class="topup-filter rounded-lg border px-3 py-2 text-xs font-bold">Hari Ini</button><button type="button" onclick="setTopUpFilter('week')" data-topup-filter="week" class="topup-filter rounded-lg border px-3 py-2 text-xs font-bold">Minggu Ini</button><button type="button" onclick="setTopUpFilter('month')" data-topup-filter="month" class="topup-filter rounded-lg border px-3 py-2 text-xs font-bold">Bulan Ini</button></div>
+                                <div class="flex flex-wrap items-end gap-2"><label class="text-[11px] font-bold text-slate-500">Dari Bulan<input id="topup-month-from" type="month" onchange="setTopUpMonthRange()" class="mt-1 block rounded-lg border border-slate-200 px-3 py-2 text-xs"></label><label class="text-[11px] font-bold text-slate-500">Sampai Bulan<input id="topup-month-to" type="month" onchange="setTopUpMonthRange()" class="mt-1 block rounded-lg border border-slate-200 px-3 py-2 text-xs"></label><button type="button" onclick="resetTopUpMonthRange()" class="rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-bold text-slate-600">Reset</button></div>
+                            </div>
+                            <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Tanggal &amp; Waktu</th><th class="px-5 py-3">Nama Santri</th><th class="px-5 py-3">Nominal</th><th class="px-5 py-3">Admin / Keterangan</th></tr></thead><tbody id="topup-table-body" class="divide-y divide-slate-100"></tbody></table></div><div id="topup-pagination-container"></div>
+                        </div>
+                    </div>
+
+                    <!-- Kelola Kasir -->
+                    <div id="admin-tab-kasir" class="admin-tab-panel hidden space-y-4">
+                        <div class="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                                        <tr>
+                                            <th class="px-5 py-3">Nama Kasir</th>
+                                            <th class="px-5 py-3">Username Login</th>
+                                            <th class="px-5 py-3">Status Akun</th>
+                                            <th class="px-5 py-3">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="kasir-table-body" class="divide-y divide-slate-100"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -429,7 +484,7 @@
                         <button onclick="clearCart()" class="text-xs font-semibold text-rose-500 hover:underline">Kosongkan</button>
                     </div>
 
-                    <div id="cart-items-list" class="space-y-2 max-h-60 overflow-y-auto text-xs divide-y divide-slate-100">
+                    <div id="cart-items-list" class="max-h-64 space-y-2 overflow-y-auto pr-1 text-xs divide-y divide-slate-100">
                         <div class="text-center text-slate-400 py-8">Keranjang masih kosong</div>
                     </div>
 
@@ -513,7 +568,7 @@
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
                     <h1 class="text-2xl font-bold text-slate-900">Portal Wali Santri</h1>
-                    <p class="text-sm text-slate-500">Monitoring Pengeluaran & Transaksi Harian Anak</p>
+                    <p class="text-class="text-sm text-slate-500">Monitoring Pengeluaran & Transaksi Harian Anak</p>
                 </div>
 
                 <!-- CHILD SWITCHER DROPDOWN -->
@@ -599,8 +654,8 @@
 
     <!-- MODAL POPUPS -->
     <!-- MODAL TOP-UP SALDO SANTRI -->
-    <div id="modal-topup" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <div id="modal-topup" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="mx-auto w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="font-bold text-slate-900 text-lg flex items-center">
                     <i class="fa-solid fa-circle-plus text-emerald-600 mr-2"></i> Top-Up Saldo Santri
@@ -671,8 +726,8 @@
     </div>
 
     <!-- 2. MODAL TAMBAH SANTRI BARU -->
-    <div id="modal-add-santri" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div id="modal-add-santri" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="mx-auto w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-user-plus text-blue-600 mr-2"></i> Tambah Santri Baru</h3>
                 <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-add-santri" onclick="closeModal('modal-add-santri')"><i class="fa-solid fa-xmark text-lg"></i></button>
@@ -738,8 +793,8 @@
     </div>
 
     <!-- 3. MODAL TAMBAH KASIR BARU -->
-    <div id="modal-add-kasir" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+    <div id="modal-add-kasir" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="mx-auto w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-store text-indigo-600 mr-2"></i> Tambah Kasir Warung Baru</h3>
                 <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-add-kasir" onclick="closeModal('modal-add-kasir')"><i class="fa-solid fa-xmark text-lg"></i></button>
@@ -769,11 +824,29 @@
         </div>
     </div>
 
-    <!-- MODAL EDIT SANTRI -->
-    <div id="modal-edit-santri" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <!-- MODAL EDIT KASIR -->
+    <div id="modal-edit-kasir" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="mx-auto w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-user-pen text-blue-600 mr-2"></i> Edit Data Santri</h3>
+                <h3 class="flex items-center text-lg font-bold text-slate-900"><i class="fa-solid fa-user-pen mr-2 text-blue-600"></i>Edit Kasir / Kantin</h3>
+                <button type="button" onclick="closeModal('modal-edit-kasir')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="handleEditKasirSubmit(event)" class="space-y-4">
+                <input type="hidden" id="edit-kasir-id">
+                <div><label class="mb-1 block text-xs font-semibold uppercase text-slate-600">Nama Kasir / Kantin</label><input type="text" id="edit-kasir-name" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"></div>
+                <div><label class="mb-1 block text-xs font-semibold uppercase text-slate-600">Username Login</label><input type="text" id="edit-kasir-user" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"></div>
+                <div><label class="mb-1 block text-xs font-semibold uppercase text-slate-600">Password Baru <span class="normal-case text-slate-400">(opsional)</span></label><input type="password" id="edit-kasir-pass" placeholder="Kosongkan jika tidak ingin mengubah" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"></div>
+                <div><label class="mb-1 block text-xs font-semibold uppercase text-slate-600">Status Akun</label><select id="edit-kasir-status" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm"><option value="Active">Aktif</option><option value="Nonaktif">Nonaktif</option></select></div>
+                <button type="submit" class="w-full rounded-xl bg-[#16325B] py-3 font-bold text-white hover:bg-[#0D1E36]">Simpan Perubahan</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT SANTRI -->
+    <div id="modal-edit-santri" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="mx-auto w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                               <h3 class="font-bold text-slate-900 text-lg flex items-center"><i class="fa-solid fa-user-pen text-blue-600 mr-2"></i> Edit Data Santri</h3>
                 <button type="button" class="close-modal text-slate-400 hover:text-slate-600" data-modal-id="modal-edit-santri" onclick="closeModal('modal-edit-santri')"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
             <form onsubmit="handleEditSantriSubmit(event)" class="space-y-4">

@@ -383,6 +383,42 @@ function clearCart() {
     renderCart();
 }
 
+function increaseCartItem(productId) {
+    const item = (state.cart || []).find(cartItem => String(cartItem.id) === String(productId));
+    if (!item) return;
+
+    const currentProduct = (state.products || []).find(p => String(p.id) === String(productId));
+    const stock = parseInt(item.stock ?? currentProduct?.stock) || 0;
+    const currentQty = parseInt(item.qty) || 0;
+
+    if (currentQty + 1 > stock) {
+        showAlert(`Stok "${item.name}" sudah maksimal. Sisa stok: ${stock}`, 'error');
+        return;
+    }
+
+    item.qty = currentQty + 1;
+    renderCart();
+}
+
+function decreaseCartItem(productId) {
+    const itemIndex = (state.cart || []).findIndex(cartItem => String(cartItem.id) === String(productId));
+    if (itemIndex < 0) return;
+
+    const item = state.cart[itemIndex];
+    const currentQty = parseInt(item.qty) || 0;
+    if (currentQty <= 1) {
+        state.cart.splice(itemIndex, 1);
+    } else {
+        item.qty = currentQty - 1;
+    }
+    renderCart();
+}
+
+function removeCartItem(productId) {
+    state.cart = (state.cart || []).filter(item => String(item.id) !== String(productId));
+    renderCart();
+}
+
 function renderCart() {
     const list = document.getElementById('cart-items-list');
     const totalEl = document.getElementById('cart-total-price');
@@ -395,15 +431,22 @@ function renderCart() {
 
     let total = 0;
     list.innerHTML = state.cart.map(item => {
-        const itemTotal = Number(item.price || 0) * Number(item.qty || 1);
+        const qty = parseInt(item.qty) || 1;
+        const itemTotal = Number(item.price || 0) * qty;
         total += itemTotal;
         return `
-            <div class="py-2 flex justify-between items-center">
-                <div>
-                    <div class="font-bold text-slate-800">${item.name}</div>
-                    <div class="text-[10px] text-slate-400">Rp ${Number(item.price).toLocaleString('id-ID')} x ${item.qty}</div>
+            <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-b-0">
+                <div class="min-w-0 flex-1">
+                    <div class="truncate font-bold text-slate-800">${item.name}</div>
+                    <div class="mt-0.5 text-[10px] text-slate-400">Rp ${Number(item.price || 0).toLocaleString('id-ID')} / item</div>
                 </div>
-                <div class="font-bold text-slate-900">Rp ${itemTotal.toLocaleString('id-ID')}</div>
+                <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    <button type="button" onclick="decreaseCartItem('${item.id}')" class="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-700 hover:bg-slate-100" title="Kurangi jumlah">-</button>
+                    <span class="min-w-6 text-center font-extrabold text-slate-900">${qty}</span>
+                    <button type="button" onclick="increaseCartItem('${item.id}')" class="flex h-7 w-7 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 font-bold text-blue-700 hover:bg-blue-100" title="Tambah jumlah">+</button>
+                    <span class="ml-1 min-w-[72px] text-right font-extrabold text-slate-900">Rp ${itemTotal.toLocaleString('id-ID')}</span>
+                    <button type="button" onclick="removeCartItem('${item.id}')" class="ml-1 flex h-7 w-7 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus item"><i class="fa-solid fa-trash text-xs"></i></button>
+                </div>
             </div>
         `;
     }).join('');
@@ -816,6 +859,9 @@ window.onKasirScanRfid = onKasirScanRfid;
 window.updateKasirSantriCard = updateKasirSantriCard;
 window.addToCart = addToCart;
 window.clearCart = clearCart;
+window.increaseCartItem = increaseCartItem;
+window.decreaseCartItem = decreaseCartItem;
+window.removeCartItem = removeCartItem;
 window.renderCart = renderCart;
 window.handleCheckout = handleCheckout;
 window.loadKasirTransactionHistory = loadKasirTransactionHistory;
