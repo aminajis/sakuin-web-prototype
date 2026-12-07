@@ -28,18 +28,7 @@ async function showScreen(screenId) {
         bindProductPaginationControls();
         bindKasirPaymentButtons();
         bindKasirHistoryFilters();
-        setKasirTab('catalog');
-
-        const catalogTab = document.getElementById('kasirTabCatalog');
-        const historyTab = document.getElementById('kasirTabHistory');
-        if (catalogTab && catalogTab.dataset.boundTab !== 'true') {
-            catalogTab.dataset.boundTab = 'true';
-            catalogTab.addEventListener('click', () => setKasirTab('catalog'));
-        }
-        if (historyTab && historyTab.dataset.boundTab !== 'true') {
-            historyTab.dataset.boundTab = 'true';
-            historyTab.addEventListener('click', () => setKasirTab('history'));
-        }
+        setKasirTab();
     }
 
     if (screenId === 'screen-admin') {
@@ -265,6 +254,8 @@ async function reloadCurrentTenantData() {
     await loadProducts();
     await loadTransactions();
 }
+
+setKasirTab();
 
 window.handleLogin = handleLogin;
 window.handleLogout = handleLogout;

@@ -1,5 +1,287 @@
 let currentProductPage = 1;
 const productsPerPage = 6;
+let isCheckingOut = false;
+
+if (!window.__sakuinLastCartAction) {
+    window.__sakuinLastCartAction = { key: '', time: 0 };
+}
+
+function isDuplicateCartClick(action, productId) {
+    const now = Date.now();
+    const key = `${action}:${productId}`;
+    if (
+        window.__sakuinLastCartAction.key === key &&
+        (now - window.__sakuinLastCartAction.time) < 220
+    ) {
+        return true;
+    }
+    window.__sakuinLastCartAction = { key, time: now };
+    return false;
+}
+
+function playKasirTapSound(type = 'success') {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === 'success') {
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.09);
+            gain.gain.setValueAtTime(0.15, ctx.currentTime);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.22);
+        } else if (type === 'scan') {
+            osc.frequency.setValueAtTime(740, ctx.currentTime);
+            gain.gain.setValueAtTime(0.12, ctx.currentTime);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.12);
+        } else {
+            osc.frequency.setValueAtTime(260, ctx.currentTime);
+            gain.gain.setValueAtTime(0.18, ctx.currentTime);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.35);
+        }
+    } catch (_) {
+        // Abaikan jika browser memblokir audio sebelum interaksi user
+    }
+}
+
+// =========================================================================
+// KALKULATOR UANG TUNAI & KEMBALIAN (MODE CASH)
+// =========================================================================
+function getCartTotalCost() {
+    return (state.cart || []).reduce(
+        (sum, item) => sum + (Number(item.price || 0) * Number(item.qty || 1)),
+        0
+    );
+}
+
+function getCashReceivedAmount() {
+    const input = document.getElementById('kasir-cash-received');
+    if (!input) return 0;
+    const digits = String(input.value || '').replace(/\D/g, '');
+    return parseInt(digits, 10) || 0;
+}
+
+function setKasirCashAmount(amount) {
+    const input = document.getElementById('kasir-cash-received');
+    if (!input) return;
+    const numeric = Math.max(0, parseInt(amount, 10) || 0);
+    input.value = numeric > 0 ? numeric.toLocaleString('id-ID') : '';
+    updateKasirCashChange();
+}
+
+function setKasirCashExact() {
+    const total = getCartTotalCost();
+    setKasirCashAmount(total);
+}
+
+function updateKasirCashChange() {
+    const changeLabelEl = document.getElementById('kasir-cash-change-label');
+    const changeValEl = document.getElementById('kasir-cash-change-value');
+    if (!changeLabelEl || !changeValEl) return;
+
+    const total = getCartTotalCost();
+    const received = getCashReceivedAmount();
+
+    if (received === 0) {
+        changeLabelEl.innerText = 'Kembalian';
+        changeLabelEl.className = 'text-xs font-semibold text-slate-500';
+        changeValEl.innerText = 'Rp 0';
+        changeValEl.className = 'text-sm font-extrabold text-slate-400';
+        return;
+    }
+
+    const diff = received - total;
+    if (diff < 0) {
+        changeLabelEl.innerText = 'Uang Kurang';
+        changeLabelEl.className = 'text-xs font-bold text-rose-600';
+        changeValEl.innerText = `Rp ${Math.abs(diff).toLocaleString('id-ID')}`;
+        changeValEl.className = 'text-sm font-black text-rose-600';
+    } else {
+        changeLabelEl.innerText = 'Kembalian';
+        changeLabelEl.className = 'text-xs font-bold text-emerald-700';
+        changeValEl.innerText = `Rp ${diff.toLocaleString('id-ID')}`;
+        changeValEl.className = 'text-base font-black text-emerald-600';
+    }
+}
+
+function ensureCashCalculatorUI() {
+    const totalEl = document.getElementById('cart-total-price');
+    if (!totalEl || !totalEl.parentElement || !totalEl.parentElement.parentElement) return;
+
+    let cashBox = document.getElementById('kasir-cash-calculator');
+    if (!cashBox) {
+        const totalRow = totalEl.parentElement;
+        cashBox = document.createElement('div');
+        cashBox.id = 'kasir-cash-calculator';
+        cashBox.className = 'hidden mt-3 mb-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5';
+        cashBox.innerHTML = `
+            <div class="flex items-center justify-between">
+                <label for="kasir-cash-received" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Uang Tunai Diterima
+                </label>
+                <button type="button" onclick="setKasirCashAmount(0)" class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer">
+                    Reset
+                </button>
+            </div>
+            <div class="relative flex items-center">
+                <span class="absolute left-3 text-xs font-bold text-slate-400">Rp</span>
+                <input
+                    type="text"
+                    id="kasir-cash-received"
+                    inputmode="numeric"
+                    placeholder="Ketik nominal..."
+                    class="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-slate-200 text-right font-extrabold text-slate-900 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                />
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="setKasirCashExact()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition cursor-pointer">
+                    Uang Pas
+                </button>
+                <button type="button" onclick="setKasirCashAmount(5000)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+                    5.000
+                </button>
+                <button type="button" onclick="setKasirCashAmount(10000)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+                    10.000
+                </button>
+                <button type="button" onclick="setKasirCashAmount(20000)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+                    20.000
+                </button>
+                <button type="button" onclick="setKasirCashAmount(50000)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+                    50.000
+                </button>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-dashed border-slate-200">
+                <span id="kasir-cash-change-label" class="text-xs font-semibold text-slate-500">Kembalian</span>
+                <span id="kasir-cash-change-value" class="text-sm font-extrabold text-slate-400">Rp 0</span>
+            </div>
+        `;
+
+        totalRow.parentElement.insertBefore(cashBox, totalRow);
+
+        const cashInput = document.getElementById('kasir-cash-received');
+        if (cashInput) {
+            cashInput.addEventListener('input', (e) => {
+                const digits = String(e.target.value || '').replace(/\D/g, '');
+                const num = parseInt(digits, 10) || 0;
+                e.target.value = num > 0 ? num.toLocaleString('id-ID') : '';
+                updateKasirCashChange();
+            });
+        }
+    }
+
+    const isCash = (state.paymentMethod || 'cash') === 'cash';
+    cashBox.classList.toggle('hidden', !isCash);
+    updateKasirCashChange();
+}
+
+// =========================================================================
+// POPUP NOTA / STRUK TRANSAKSI DIGITAL
+// =========================================================================
+function showKasirReceiptModal(receipt) {
+    let modal = document.getElementById('kasir-receipt-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'kasir-receipt-modal';
+        modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4';
+        modal.onclick = (e) => {
+            if (e.target === modal) closeKasirReceiptModal();
+        };
+        document.body.appendChild(modal);
+    }
+
+    const itemsHtml = receipt.items.map(item => `
+        <div class="flex justify-between text-xs py-1.5 border-b border-dashed border-slate-200 last:border-b-0">
+            <div>
+                <div class="font-bold text-slate-800">${item.name}</div>
+                <div class="text-[10px] text-slate-400">${item.qty} x Rp ${item.price.toLocaleString('id-ID')}</div>
+            </div>
+            <div class="font-bold text-slate-800">Rp ${(item.qty * item.price).toLocaleString('id-ID')}</div>
+        </div>
+    `).join('');
+
+    const nisRow = receipt.santriNis
+        ? `<div class="flex justify-between">
+               <span class="text-slate-500">NIS</span>
+               <span class="font-semibold text-slate-700">${receipt.santriNis}</span>
+           </div>`
+        : '';
+
+    const paymentDetailRows = receipt.method === 'RFID'
+        ? (receipt.remainingBalance !== null
+            ? `<div class="flex justify-between text-xs text-blue-600 font-bold pt-1">
+                   <span>Sisa Saldo Santri</span>
+                   <span>Rp ${receipt.remainingBalance.toLocaleString('id-ID')}</span>
+               </div>`
+            : '')
+        : `<div class="flex justify-between text-xs text-slate-600 pt-1">
+               <span>Uang Tunai Diterima</span>
+               <span class="font-bold text-slate-800">Rp ${Number(receipt.cashReceived || 0).toLocaleString('id-ID')}</span>
+           </div>
+           <div class="flex justify-between text-xs text-emerald-600 font-bold">
+               <span>Kembalian</span>
+               <span>Rp ${Number(receipt.cashChange || 0).toLocaleString('id-ID')}</span>
+           </div>`;
+
+    modal.innerHTML = `
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div class="text-center border-b border-dashed border-slate-300 pb-4">
+                <div class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-2 text-lg">
+                    <i class="fa-solid fa-check"></i>
+                </div>
+                <h3 class="font-black text-slate-900 text-base">TRANSAKSI BERHASIL</h3>
+                <p class="text-[11px] text-slate-500">SAKUIN PAY • Kantin Pesantren</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">${new Date(receipt.date).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl p-3 text-xs space-y-1">
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Pembeli</span>
+                    <span class="font-bold text-slate-800">${receipt.santriName}</span>
+                </div>
+                ${nisRow}
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Metode Bayar</span>
+                    <span class="font-bold text-blue-600">${receipt.method}</span>
+                </div>
+            </div>
+
+            <div class="max-h-44 overflow-y-auto pr-1">
+                ${itemsHtml}
+            </div>
+
+            <div class="border-t border-dashed border-slate-300 pt-3 space-y-1">
+                <div class="flex justify-between text-sm font-black text-slate-900">
+                    <span>Total Bayar</span>
+                    <span>Rp ${receipt.total.toLocaleString('id-ID')}</span>
+                </div>
+                ${paymentDetailRows}
+            </div>
+
+            <button type="button" onclick="closeKasirReceiptModal()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition cursor-pointer">
+                Selesai & Tutup Nota
+            </button>
+        </div>
+    `;
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeKasirReceiptModal() {
+    const modal = document.getElementById('kasir-receipt-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
 
 async function loadProducts() {
     const currentUser = state.currentUser || {};
@@ -110,6 +392,8 @@ function bindKasirPaymentButtons() {
                 button.classList.add('bg-slate-100', 'text-slate-700', 'border-slate-200');
             }
         });
+
+        ensureCashCalculatorUI();
     };
 
     paymentButtons.forEach((button) => {
@@ -284,16 +568,17 @@ function filterCategory(cat) {
     renderProducts(cat);
 }
 
-async function onKasirScanRfid() {
-    const input = document.getElementById('kasir-rfid-input').value.trim().toLowerCase();
+async function onKasirScanRfid(directCode = '') {
+    const rawInput = String(directCode || document.getElementById('kasir-rfid-input')?.value || '').trim();
+    const input = rawInput.toLowerCase();
 
     if (!input) {
         state.activeKasirSantri = null;
         updateKasirSantriCard();
-        return;
+        return null;
     }
 
-    // Cari match di list lokal
+    // 1. Cari match di list lokal terlebih dahulu
     let santri = (state.santriList || []).find(s =>
         (s.rfid_code || '').toLowerCase() === input ||
         (s.rfid_tag || '').toLowerCase() === input ||
@@ -302,7 +587,7 @@ async function onKasirScanRfid() {
     );
 
     if (santri) {
-        // TARIK SALDO REAL-TIME REFRESH DARI SUPABASE
+        // TARIK SALDO & STATUS REAL-TIME REFRESH DARI SUPABASE
         const { data: freshData, error } = await supabaseClient
             .from('santri')
             .select('*')
@@ -322,10 +607,29 @@ async function onKasirScanRfid() {
                 state.santriList[localIndex] = santri;
             }
         }
+    } else {
+        // 2. Fallback: cari langsung ke Supabase jika kartu baru didaftarkan & belum ada di cache lokal
+        const { data: dbMatches } = await supabaseClient
+            .from('santri')
+            .select('*')
+            .or(`rfid_code.ilike.${rawInput},rfid_tag.ilike.${rawInput},nis.ilike.${rawInput}`)
+            .limit(1);
+
+        if (Array.isArray(dbMatches) && dbMatches.length > 0) {
+            const freshData = dbMatches[0];
+            santri = {
+                ...freshData,
+                saldo: Number(freshData.saldo ?? freshData.balance ?? 0),
+                balance: Number(freshData.saldo ?? freshData.balance ?? 0)
+            };
+            if (!Array.isArray(state.santriList)) state.santriList = [];
+            state.santriList.push(santri);
+        }
     }
 
     state.activeKasirSantri = santri || null;
     updateKasirSantriCard();
+    return state.activeKasirSantri;
 }
 
 function updateKasirSantriCard() {
@@ -357,6 +661,8 @@ function updateKasirSantriCard() {
 }
 
 function addToCart(productId) {
+    if (isDuplicateCartClick('add', productId)) return;
+
     const prod = state.products.find(p => String(p.id) === String(productId));
     if (!prod) return;
 
@@ -384,6 +690,8 @@ function clearCart() {
 }
 
 function increaseCartItem(productId) {
+    if (isDuplicateCartClick('inc', productId)) return;
+
     const item = (state.cart || []).find(cartItem => String(cartItem.id) === String(productId));
     if (!item) return;
 
@@ -401,6 +709,8 @@ function increaseCartItem(productId) {
 }
 
 function decreaseCartItem(productId) {
+    if (isDuplicateCartClick('dec', productId)) return;
+
     const itemIndex = (state.cart || []).findIndex(cartItem => String(cartItem.id) === String(productId));
     if (itemIndex < 0) return;
 
@@ -426,6 +736,7 @@ function renderCart() {
     if (!state.cart || state.cart.length === 0) {
         if (list) list.innerHTML = '<div class="text-center text-slate-400 py-8">Keranjang masih kosong</div>';
         if (totalEl) totalEl.innerText = 'Rp 0';
+        ensureCashCalculatorUI();
         return;
     }
 
@@ -452,37 +763,81 @@ function renderCart() {
     }).join('');
 
     if (totalEl) totalEl.innerText = `Rp ${total.toLocaleString('id-ID')}`;
+    ensureCashCalculatorUI();
 }
 
 async function handleCheckout() {
+    if (isCheckingOut) return false;
+
     if (!state.cart || state.cart.length === 0) {
+        playKasirTapSound('error');
         showAlert('Keranjang belanja masih kosong!', 'error');
-        return;
+        return false;
     }
 
-    const totalCost = state.cart.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.qty || 1)), 0);
+    const totalCost = getCartTotalCost();
     const paymentMethod = state.paymentMethod || 'cash';
     const selectedSantri = state.activeKasirSantri;
 
-    // 1. VALIDASI PEMBAYARAN RFID & UPDATE SALDO SANTRI
+    // 1A. VALIDASI PEMBAYARAN CASH (CEK UANG DITERIMA & KEMBALIAN)
+    let cashReceived = 0;
+    let cashChange = 0;
+    if (paymentMethod === 'cash') {
+        cashReceived = getCashReceivedAmount();
+        if (cashReceived <= 0) {
+            playKasirTapSound('error');
+            showAlert('Masukkan nominal uang tunai yang diterima (atau klik <b>Uang Pas</b>) terlebih dahulu!', 'error');
+            document.getElementById('kasir-cash-received')?.focus();
+            return false;
+        }
+        if (cashReceived < totalCost) {
+            const kurang = totalCost - cashReceived;
+            playKasirTapSound('error');
+            showAlert(`Uang tunai kurang <b>Rp ${kurang.toLocaleString('id-ID')}</b> dari total pembayaran!`, 'error');
+            document.getElementById('kasir-cash-received')?.focus();
+            return false;
+        }
+        cashChange = cashReceived - totalCost;
+    }
+
+    // 1B. VALIDASI PEMBAYARAN RFID & UPDATE SALDO SANTRI
     let newBalance = 0;
     if (paymentMethod === 'rfid') {
         if (!selectedSantri) {
-            showAlert('Pilih / Scan santri terlebih dahulu untuk pembayaran RFID!', 'error');
-            return;
+            playKasirTapSound('error');
+            showAlert('Pilih / Tap kartu santri terlebih dahulu untuk pembayaran RFID!', 'error');
+            return false;
         }
 
         if ((selectedSantri.status || 'Active').toLowerCase() !== 'active') {
-            showAlert(`Kartu atas nama <b>${selectedSantri.full_name || selectedSantri.name}</b> sedang diblokir!`, 'error');
-            return;
+            playKasirTapSound('error');
+            showAlert(`Transaksi Ditolak: Kartu atas nama <b>${selectedSantri.full_name || selectedSantri.name}</b> sedang diblokir!`, 'error');
+            return false;
         }
 
-        const currentBalance = Number(selectedSantri.saldo ?? selectedSantri.balance ?? 0);
+        const { data: latestSantri } = await supabaseClient
+            .from('santri')
+            .select('saldo, balance, status')
+            .eq('id', selectedSantri.id)
+            .single();
+
+        if (latestSantri && String(latestSantri.status || 'Active').toLowerCase() !== 'active') {
+            playKasirTapSound('error');
+            showAlert(`Transaksi Ditolak: Kartu atas nama <b>${selectedSantri.full_name || selectedSantri.name}</b> sedang diblokir!`, 'error');
+            return false;
+        }
+
+        const currentBalance = latestSantri
+            ? Number(latestSantri.saldo ?? latestSantri.balance ?? 0)
+            : Number(selectedSantri.saldo ?? selectedSantri.balance ?? 0);
+
         if (currentBalance < totalCost) {
-            showAlert(`Saldo santri tidak cukup! Saldo: Rp ${currentBalance.toLocaleString('id-ID')}, Total: Rp ${totalCost.toLocaleString('id-ID')}`, 'error');
-            return;
+            playKasirTapSound('error');
+            showAlert(`Transaksi Ditolak: Saldo tidak mencukupi! Saldo: Rp ${currentBalance.toLocaleString('id-ID')}, Total: Rp ${totalCost.toLocaleString('id-ID')}`, 'error');
+            return false;
         }
 
+        isCheckingOut = true;
         newBalance = currentBalance - totalCost;
 
         const { error: balanceError } = await supabaseClient
@@ -491,8 +846,14 @@ async function handleCheckout() {
             .eq('id', selectedSantri.id);
 
         if (balanceError) {
-            await supabaseClient.from('santri').update({ saldo: newBalance }).eq('id', selectedSantri.id);
-            await supabaseClient.from('santri').update({ balance: newBalance }).eq('id', selectedSantri.id);
+            const { error: errSaldoOnly } = await supabaseClient.from('santri').update({ saldo: newBalance }).eq('id', selectedSantri.id);
+            const { error: errBalOnly } = await supabaseClient.from('santri').update({ balance: newBalance }).eq('id', selectedSantri.id);
+            if (errSaldoOnly && errBalOnly) {
+                isCheckingOut = false;
+                playKasirTapSound('error');
+                showAlert('Gagal memotong saldo santri. Silakan coba lagi.', 'error');
+                return false;
+            }
         }
 
         selectedSantri.saldo = newBalance;
@@ -503,73 +864,103 @@ async function handleCheckout() {
             santriInList.saldo = newBalance;
             santriInList.balance = newBalance;
         }
+    } else {
+        isCheckingOut = true;
     }
 
-    // 2. POTONG STOK PRODUK DI SUPABASE
-    for (const item of state.cart) {
-        const product = state.products.find(p => String(p.id) === String(item.id));
-        if (product) {
-            const nextStock = Math.max(0, (Number(product.stock) || 0) - Number(item.qty || 0));
-            await supabaseClient
-                .from('products')
-                .update({ stock: nextStock })
-                .eq('id', product.id);
+    try {
+        // 2. POTONG STOK PRODUK DI SUPABASE
+        for (const item of state.cart) {
+            const product = state.products.find(p => String(p.id) === String(item.id));
+            if (product) {
+                const nextStock = Math.max(0, (Number(product.stock) || 0) - Number(item.qty || 0));
+                await supabaseClient
+                    .from('products')
+                    .update({ stock: nextStock })
+                    .eq('id', product.id);
+            }
         }
-    }
 
-    // 3. INSERT TRANSAKSI BERSIH
-    const currentSantriId = selectedSantri ? String(selectedSantri.id) : null;
-    const payload = {
-        santri_id: currentSantriId,
-        total_amount: Number(totalCost),
-        type: paymentMethod === 'rfid' ? 'RFID' : 'Cash',
-        items: state.cart.map(item => ({
-            name: item.name,
-            qty: Number(item.qty || 1),
-            price: Number(item.price || 0)
-        })),
-        created_at: new Date().toISOString()
-    };
+        // 3. INSERT TRANSAKSI BERSIH
+        const currentSantriId = selectedSantri ? String(selectedSantri.id) : null;
+        const payload = {
+            santri_id: currentSantriId,
+            total_amount: Number(totalCost),
+            type: paymentMethod === 'rfid' ? 'RFID' : 'Cash',
+            items: state.cart.map(item => ({
+                name: item.name,
+                qty: Number(item.qty || 1),
+                price: Number(item.price || 0)
+            })),
+            created_at: new Date().toISOString()
+        };
 
-    const { error: insertError } = await supabaseClient
-        .from('transactions')
-        .insert([payload]);
+        const { error: insertError } = await supabaseClient
+            .from('transactions')
+            .insert([payload]);
 
-    if (insertError) {
-        showAlert(`Transaksi gagal: ${insertError.message}`, 'error');
-        return;
-    }
+        if (insertError) {
+            playKasirTapSound('error');
+            showAlert(`Transaksi gagal: ${insertError.message}`, 'error');
+            return false;
+        }
 
-    const successMessage = paymentMethod === 'cash'
-        ? `Pembayaran Cash Rp ${totalCost.toLocaleString('id-ID')} Berhasil!`
-        : `Pembayaran RFID Rp ${totalCost.toLocaleString('id-ID')} Berhasil! Sisa Saldo: Rp ${newBalance.toLocaleString('id-ID')}`;
+        const namaSantri = selectedSantri
+            ? (selectedSantri.full_name || selectedSantri.name)
+            : '';
 
-    showAlert(successMessage, 'success');
+        const receiptSnapshot = {
+            date: new Date(),
+            method: paymentMethod === 'rfid' ? 'RFID' : 'Cash',
+            santriName: namaSantri || 'Umum (Tunai)',
+            santriNis: selectedSantri?.nis || '',
+            items: state.cart.map(item => ({
+                name: item.name,
+                qty: Number(item.qty || 1),
+                price: Number(item.price || 0)
+            })),
+            total: Number(totalCost),
+            remainingBalance: paymentMethod === 'rfid' ? Number(newBalance) : null,
+            cashReceived: paymentMethod === 'cash' ? Number(cashReceived) : null,
+            cashChange: paymentMethod === 'cash' ? Number(cashChange) : null
+        };
 
-    // 4. RESET KERANJANG, RESET DATA SANTRI TERPILIH (SEBELUM & SESUDAH SYNC), & UPDATE UI
-    state.cart = [];
-    state.activeKasirSantri = null;
-    state.selectedSantri = null;
+        const successMessage = paymentMethod === 'cash'
+            ? `Pembayaran Cash Rp ${totalCost.toLocaleString('id-ID')} Berhasil! Kembalian: <b>Rp ${cashChange.toLocaleString('id-ID')}</b>`
+            : `Transaksi Berhasil! <b>${namaSantri}</b> membayar Rp ${totalCost.toLocaleString('id-ID')} | Sisa Saldo: <b>Rp ${newBalance.toLocaleString('id-ID')}</b>`;
 
-    const resetSantriUI = () => {
+        playKasirTapSound('success');
+        showAlert(successMessage, 'success');
+        showKasirReceiptModal(receiptSnapshot);
+
+        // 4. RESET KERANJANG, INPUT TUNAI, DATA SANTRI TERPILIH, & UPDATE UI
+        state.cart = [];
         state.activeKasirSantri = null;
         state.selectedSantri = null;
-        const rfidInput = document.getElementById('kasir-rfid-input');
-        if (rfidInput) rfidInput.value = '';
-        updateKasirSantriCard();
-    };
+        setKasirCashAmount(0);
 
-    resetSantriUI();
-    renderCart();
+        const resetSantriUI = () => {
+            state.activeKasirSantri = null;
+            state.selectedSantri = null;
+            const rfidInput = document.getElementById('kasir-rfid-input');
+            if (rfidInput) rfidInput.value = '';
+            updateKasirSantriCard();
+        };
 
-    await loadProducts();
-    await loadKasirTransactionHistory();
+        resetSantriUI();
+        renderCart();
 
-    if (typeof loadSantriData === 'function') await loadSantriData();
-    if (typeof loadSantri === 'function') await loadSantri();
+        await loadProducts();
+        await loadKasirTransactionHistory();
 
-    // Paksa reset ulang setelah semua data selesai di-sync
-    resetSantriUI();
+        if (typeof loadSantriData === 'function') await loadSantriData();
+        if (typeof loadSantri === 'function') await loadSantri();
+
+        resetSantriUI();
+        return true;
+    } finally {
+        isCheckingOut = false;
+    }
 }
 
 async function loadKasirTransactionHistory() {
@@ -774,15 +1165,126 @@ function renderKasirTransactionHistory() {
 }
 
 // =========================================================================
-// INTEGRASI HARDWARE ESP32 (SUPABASE REALTIME LISTENER)
+// INTEGRASI HARDWARE ESP32 (REALTIME + FALLBACK POLLING ANTI-PUTUS)
 // =========================================================================
-let rfidRealtimeChannel = null;
+async function processIncomingRfidCode(rawCode) {
+    const scannedCode = String(rawCode || '').trim();
+    if (!scannedCode || window.__sakuinIsProcessingRfid) return;
+
+    const now = Date.now();
+    if (
+        window.__sakuinLastRfidHandled &&
+        window.__sakuinLastRfidHandled.code === scannedCode &&
+        (now - window.__sakuinLastRfidHandled.time) < 2000
+    ) {
+        return;
+    }
+
+    window.__sakuinIsProcessingRfid = true;
+    window.__sakuinLastRfidHandled = { code: scannedCode, time: now };
+    console.log('[HARDWARE TAP] RFID Terdeteksi:', scannedCode);
+
+    try {
+        // Kosongkan kembali rfid_scans segera agar tap kartu yang sama berikutnya tetap terbaca
+        await supabaseClient
+            .from('rfid_scans')
+            .update({ rfid_code: '' })
+            .eq('id', 1);
+
+        const rfidInput = document.getElementById('kasir-rfid-input');
+        if (rfidInput) {
+            rfidInput.value = scannedCode;
+        }
+
+        state.paymentMethod = 'rfid';
+        if (typeof bindKasirPaymentButtons === 'function') {
+            bindKasirPaymentButtons();
+        }
+
+        const santri = await onKasirScanRfid(scannedCode);
+
+        if (!santri) {
+            playKasirTapSound('error');
+            if (rfidInput) rfidInput.value = '';
+            showAlert(`Kartu RFID (<b>${scannedCode}</b>) belum terdaftar pada santri mana pun!`, 'error');
+            return;
+        }
+
+        const nama = santri.full_name || santri.name;
+        const statusKartu = (santri.status || 'Active').toLowerCase();
+
+        if (statusKartu !== 'active') {
+            state.activeKasirSantri = null;
+            updateKasirSantriCard();
+            if (rfidInput) rfidInput.value = '';
+            playKasirTapSound('error');
+            showAlert(`Kartu milik <b>${nama}</b> dalam status <b>DIBLOKIR</b>!`, 'error');
+            return;
+        }
+
+        const saldoSantri = Number(santri.saldo ?? santri.balance ?? 0);
+        const totalBelanja = getCartTotalCost();
+
+        if (totalBelanja > 0 && saldoSantri < totalBelanja) {
+            playKasirTapSound('error');
+            showAlert(
+                `Kartu <b>${nama}</b> terbaca, namun saldo (Rp ${saldoSantri.toLocaleString('id-ID')}) kurang dari total belanja (Rp ${totalBelanja.toLocaleString('id-ID')})!`,
+                'error'
+            );
+        } else {
+            playKasirTapSound('scan');
+            showAlert(
+                `Kartu Terbaca: <b>${nama}</b> terpilih! Klik <b>Bayar Sekarang</b> untuk memproses pembayaran.`,
+                'success'
+            );
+        }
+    } finally {
+        setTimeout(() => {
+            window.__sakuinIsProcessingRfid = false;
+        }, 600);
+    }
+}
+
+function startKasirRfidFallbackPolling() {
+    if (window.__sakuinRfidPollTimer) return;
+
+    window.__sakuinRfidPollTimer = setInterval(async () => {
+        if (typeof supabaseClient === 'undefined') return;
+        if (window.__sakuinIsProcessingRfid) return;
+
+        // Jalankan hanya saat komponen kasir aktif di halaman
+        const isKasirVisible = Boolean(
+            document.getElementById('kasir-santri-card') ||
+            document.getElementById('product-grid')
+        );
+        if (!isKasirVisible) return;
+
+        try {
+            const { data, error } = await supabaseClient
+                .from('rfid_scans')
+                .select('rfid_code')
+                .eq('id', 1)
+                .single();
+
+            if (!error && data && data.rfid_code && String(data.rfid_code).trim() !== '') {
+                await processIncomingRfidCode(data.rfid_code);
+            }
+        } catch (_) {
+            // Abaikan error sementara jaringan
+        }
+    }, 1500);
+}
 
 function initKasirRfidRealtime() {
-    if (typeof supabaseClient === 'undefined') return;
-    if (rfidRealtimeChannel) return;
+    startKasirRfidFallbackPolling();
 
-    rfidRealtimeChannel = supabaseClient
+    if (typeof supabaseClient === 'undefined') {
+        setTimeout(initKasirRfidRealtime, 1000);
+        return;
+    }
+    if (window.__sakuinRfidChannel) return;
+
+    window.__sakuinRfidChannel = supabaseClient
         .channel('kasir-rfid-listener')
         .on(
             'postgres_changes',
@@ -795,57 +1297,34 @@ function initKasirRfidRealtime() {
             async (payload) => {
                 const scannedCode = (payload.new?.rfid_code || '').trim();
                 if (!scannedCode) return;
-
-                console.log('[HARDWARE TAP] RFID Terdeteksi:', scannedCode);
-
-                // 1. Masukkan UID ke kolom input kasir
-                const rfidInput = document.getElementById('kasir-rfid-input');
-                if (rfidInput) {
-                    rfidInput.value = scannedCode;
-                }
-
-                // 2. Otomatis pindah metode pembayaran ke RFID
-                state.paymentMethod = 'rfid';
-                if (typeof bindKasirPaymentButtons === 'function') {
-                    bindKasirPaymentButtons();
-                }
-
-                // 3. Jalankan pencarian & tarik saldo terbaru santri
-                await onKasirScanRfid();
-
-                // 4. Beri notifikasi & validasi status kartu / saldo saat tap
-                if (state.activeKasirSantri) {
-                    const nama = state.activeKasirSantri.full_name || state.activeKasirSantri.name;
-                    const statusKartu = (state.activeKasirSantri.status || 'Active').toLowerCase();
-
-                    if (statusKartu !== 'active') {
-                        state.activeKasirSantri = null;
-                        updateKasirSantriCard();
-                        showAlert(`Kartu milik <b>${nama}</b> dalam status <b>DIBLOKIR</b>!`, 'error');
-                    } else {
-                        const saldoSantri = Number(state.activeKasirSantri.saldo ?? state.activeKasirSantri.balance ?? 0);
-                        const totalBelanja = (state.cart || []).reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.qty || 1)), 0);
-
-                        if (totalBelanja > 0 && saldoSantri < totalBelanja) {
-                            showAlert(`Kartu <b>${nama}</b> terbaca, namun saldo (Rp ${saldoSantri.toLocaleString('id-ID')}) kurang dari total belanja (Rp ${totalBelanja.toLocaleString('id-ID')})!`, 'error');
-                        } else {
-                            showAlert(`Kartu Terbaca: <b>${nama}</b> berhasil dipilih!`, 'success');
-                        }
-                    }
-                } else {
-                    showAlert(`Kartu RFID (<b>${scannedCode}</b>) belum terdaftar pada santri mana pun!`, 'error');
-                }
-
-                // 5. Kosongkan kembali rfid_scans agar tap kartu yang sama berikutnya tetap terpicu
-                await supabaseClient
-                    .from('rfid_scans')
-                    .update({ rfid_code: '' })
-                    .eq('id', 1);
+                await processIncomingRfidCode(scannedCode);
             }
         )
         .subscribe((status) => {
             console.log('[REALTIME STATUS] RFID Listener:', status);
+            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                window.__sakuinRfidChannel = null;
+                setTimeout(initKasirRfidRealtime, 3000);
+            }
         });
+}
+
+function cleanupDuplicateBottomCatalog() {
+    const catalogTab = document.getElementById('kasirTabCatalog');
+    const catalogPanel = document.getElementById('kasirCatalogPanel');
+    const historyTab = document.getElementById('kasirTabHistory');
+    const historyPanel = document.getElementById('kasirHistoryPanel');
+
+    if (catalogTab) catalogTab.remove();
+    if (catalogPanel) catalogPanel.remove();
+
+    if (historyTab) {
+        historyTab.onclick = null;
+        historyTab.className = 'px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-default';
+    }
+    if (historyPanel) {
+        historyPanel.classList.remove('hidden');
+    }
 }
 
 window.loadProducts = loadProducts;
@@ -875,12 +1354,27 @@ window.resetKasirHistoryFilter = resetKasirHistoryFilter;
 window.changeKasirHistoryPage = changeKasirHistoryPage;
 window.bindKasirHistoryFilters = bindKasirHistoryFilters;
 window.getFilteredKasirHistory = getFilteredKasirHistory;
+window.showKasirReceiptModal = showKasirReceiptModal;
+window.closeKasirReceiptModal = closeKasirReceiptModal;
+window.setKasirCashAmount = setKasirCashAmount;
+window.setKasirCashExact = setKasirCashExact;
+window.updateKasirCashChange = updateKasirCashChange;
+window.ensureCashCalculatorUI = ensureCashCalculatorUI;
+window.initKasirRfidRealtime = initKasirRfidRealtime;
 
 document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
+        cleanupDuplicateBottomCatalog();
         bindKasirHistoryFilters();
         initKasirRfidRealtime();
-    }, 800);
+        ensureCashCalculatorUI();
+    }, 500);
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        closeKasirReceiptModal();
+    }
 });
 
 function setKasirHistoryQuickFilter(range) {
@@ -927,24 +1421,17 @@ function changeKasirHistoryPage(direction) {
 }
 
 function setKasirTab(panelName) {
-    const catalogPanel = document.getElementById('kasirCatalogPanel');
     const historyPanel = document.getElementById('kasirHistoryPanel');
-    const catalogTab = document.getElementById('kasirTabCatalog');
     const historyTab = document.getElementById('kasirTabHistory');
 
-    if (!catalogPanel || !historyPanel || !catalogTab || !historyTab) return;
+    cleanupDuplicateBottomCatalog();
 
-    const showHistory = panelName === 'history';
-    catalogPanel.classList.toggle('hidden', showHistory);
-    historyPanel.classList.toggle('hidden', !showHistory);
-
-    if (showHistory) {
-        catalogTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200';
-        historyTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
-        bindKasirHistoryFilters();
-        renderKasirTransactionHistory();
-    } else {
-        catalogTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white';
-        historyTab.className = 'kasir-tab-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200';
+    if (historyTab) {
+        historyTab.className = 'px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-default';
     }
+    if (historyPanel) {
+        historyPanel.classList.remove('hidden');
+    }
+    bindKasirHistoryFilters();
+    renderKasirTransactionHistory();
 }
