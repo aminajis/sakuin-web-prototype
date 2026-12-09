@@ -41,7 +41,7 @@ export function ManagePesantrenModal({
           setAdminName(adminData.name || school.admin_name || '');
           setUsername(adminData.username || school.username || '');
           setPassword(adminData.password || school.password || '');
-          setStatus(adminData.status || school.status || 'Aktif');
+          setStatus(school.status || 'Aktif');
         }
       })
       .catch(() => {
