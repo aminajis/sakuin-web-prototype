@@ -41,7 +41,6 @@ export const authService = {
       .trim();
     const alphaNumericInput = normalizedInput.replace(/[^a-z0-9]/g, '');
 
-    // 1. Cek login Admin / Kasir / SuperAdmin di tabel users & profiles
     const tables = ['users', 'profiles'] as const;
     for (const tableName of tables) {
       try {
@@ -85,7 +84,13 @@ export const authService = {
           return (
             passwordMatches &&
             isMatch &&
-            ['super_admin', 'admin', 'kasir', 'kasir_warung'].includes(itemRole)
+            [
+              'super_admin',
+              'admin',
+              'admin_pesantren',
+              'kasir',
+              'kasir_warung',
+            ].includes(itemRole)
           );
         });
 
@@ -119,7 +124,6 @@ export const authService = {
       }
     }
 
-    // 2. Cek login Wali Santri di tabel santri
     try {
       const { data: waliData, error: waliError } = await supabaseClient
         .from('santri')

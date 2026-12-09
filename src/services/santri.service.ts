@@ -1,21 +1,24 @@
 import { supabaseClient } from '@/config/supabase';
-import {
-  AddKasirPayload,
-  AddSantriPayload,
-  KasirUser,
-  Santri,
-  UpdateSantriPayload,
-} from '@/types';
+import { MIN_TOPUP_AMOUNT } from '@/constants';
+import { AddSantriPayload, Santri, UpdateSantriPayload } from '@/types';
+import { CACHE_TTL, cachedQuery, invalidateCachePrefix } from '@/utils/cache';
 
 export const santriService = {
-  async getSantriList(): Promise<Santri[]> {
-    const { data, error } = await supabaseClient
-      .from('santri')
-      .select('*')
-      .order('id', { ascending: true });
+  async getSantriList(forceRefresh = false): Promise<Santri[]> {
+    return cachedQuery(
+      'santri:list',
+      CACHE_TTL.SANTRI,
+      async () => {
+        const { data, error } = await supabaseClient
+          .from('santri')
+          .select('*')
+          .order('id', { ascending: true });
 
-    if (error || !data) return [];
-    return data as Santri[];
+        if (error || !data) return [];
+        return data as Santri[];
+      },
+      forceRefresh
+    );
   },
 
   async getSantriById(id: number | string): Promise<Santri | null> {
@@ -28,15 +31,25 @@ export const santriService = {
     return data as Santri;
   },
 
-  async getTodayTransactionsTotal(): Promise<number> {
+  async getTodayTransactionsTotal(forceRefresh = false): Promise<number> {
     const todayStr = new Date().toISOString().split('T')[0];
-    const { data: txs } = await supabaseClient
-      .from('transactions')
-      .select('total_amount, created_at');
+    return cachedQuery(
+      `transactions:today:${todayStr}`,
+      CACHE_TTL.TRANSACTIONS,
+      async () => {
+        const { data: txs } = await supabaseClient
+          .from('transactions')
+          .select('total_amount, created_at')
+          .gte('created_at', `${todayStr}T00:00:00`);
 
-    return (txs || [])
-      .filter((t) => t.created_at && String(t.created_at).startsWith(todayStr))
-      .reduce((sum, t) => sum + (Number(t.total_amount) || 0), 0);
+        return (txs || [])
+          .filter(
+            (t) => t.created_at && String(t.created_at).startsWith(todayStr)
+          )
+          .reduce((sum, t) => sum + (Number(t.total_amount) || 0), 0);
+      },
+      forceRefresh
+    );
   },
 
   async addSantri(payload: AddSantriPayload): Promise<void> {
@@ -53,6 +66,7 @@ export const santriService = {
           parent_name: payload.parent_name,
           parent_phone: payload.parent_phone,
           parent_password: payload.parent_password || '123456',
+          balance: payload.saldo,
           saldo: payload.saldo,
           school_id: payload.school_id || 8,
         },
@@ -60,14 +74,18 @@ export const santriService = {
       .select();
 
     if (error) throw error;
+    invalidateCachePrefix('santri:');
+    invalidateCachePrefix('schools:metrics');
   },
 
   async updateSantri(payload: UpdateSantriPayload): Promise<void> {
     const updateData: Record<string, unknown> = {
-      nama: payload.nama,
+      name: payload.nama,
+      full_name: payload.nama,
       nis: payload.nis,
       kelas: payload.kelas,
       rfid_tag: payload.rfid_tag,
+      rfid_code: payload.rfid_tag,
       parent_name: payload.parent_name,
       parent_phone: payload.parent_phone,
     };
@@ -82,6 +100,7 @@ export const santriService = {
       .eq('id', payload.id);
 
     if (error) throw error;
+    invalidateCachePrefix('santri:');
   },
 
   async toggleCardStatus(santri: Santri): Promise<string> {
@@ -94,12 +113,15 @@ export const santriService = {
       .eq('id', santri.id);
 
     if (error) throw error;
+    invalidateCachePrefix('santri:');
     return newStatus;
   },
 
   async deleteSantri(id: number | string): Promise<void> {
     const { error } = await supabaseClient.from('santri').delete().eq('id', id);
     if (error) throw error;
+    invalidateCachePrefix('santri:');
+    invalidateCachePrefix('schools:metrics');
   },
 
   async topUpSaldo(
@@ -108,14 +130,26 @@ export const santriService = {
     method: string,
     schoolId?: number | string | null
   ): Promise<void> {
-    const newBalance = (Number(santri.balance) || 0) + amount;
+    if (amount < MIN_TOPUP_AMOUNT) {
+      throw new Error(
+        `Minimal top-up saldo adalah Rp ${MIN_TOPUP_AMOUNT.toLocaleString('id-ID')}!`
+      );
+    }
+    const currentBalance = Number(santri.balance ?? santri.saldo ?? 0);
+    const newBalance = currentBalance + amount;
 
     const { error } = await supabaseClient
       .from('santri')
-      .update({ balance: newBalance })
+      .update({ balance: newBalance, saldo: newBalance })
       .eq('id', santri.id);
 
-    if (error) throw error;
+    if (error) {
+      const { error: fallbackError } = await supabaseClient
+        .from('santri')
+        .update({ balance: newBalance })
+        .eq('id', santri.id);
+      if (fallbackError) throw fallbackError;
+    }
 
     await supabaseClient.from('transactions').insert([
       {
@@ -135,41 +169,9 @@ export const santriService = {
         created_at: new Date().toISOString(),
       },
     ]);
-  },
 
-  async getKasirList(): Promise<KasirUser[]> {
-    const { data, error } = await supabaseClient
-      .from('users')
-      .select('*')
-      .in('role', ['kasir', 'kasir_warung'])
-      .order('id', { ascending: true });
-
-    if (error || !Array.isArray(data)) return [];
-    return data.filter((user) => {
-      const userRole = String(user.role || '').toLowerCase();
-      return userRole === 'kasir' || userRole === 'kasir_warung';
-    }) as KasirUser[];
-  },
-
-  async addKasir(payload: AddKasirPayload): Promise<void> {
-    const { error } = await supabaseClient.from('users').insert([
-      {
-        username: payload.username,
-        password: payload.password || 'kasir123',
-        role: 'kasir_warung',
-        name: payload.name,
-        school_id: payload.school_id,
-      },
-    ]);
-
-    if (error) throw error;
-  },
-
-  async deleteKasir(kasirId: number | string): Promise<void> {
-    const { error } = await supabaseClient
-      .from('kasir')
-      .delete()
-      .eq('id', kasirId);
-    if (error) throw error;
+    invalidateCachePrefix('santri:');
+    invalidateCachePrefix('transactions:');
+    invalidateCachePrefix('wali:');
   },
 };

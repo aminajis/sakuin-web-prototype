@@ -1,11 +1,5 @@
 import { ENV } from '@/config/env';
 
-/**
- * Protokol HTTP client standar untuk komunikasi Frontend React <-> Backend Next.js API.
- * Saat ini layanan masih memanggil Supabase langsung, tetapi seluruh kontrak endpoint
- * sudah disiapkan di sini agar migrasi ke Next.js `/api/*` tinggal mengaktifkan flag
- * `ENV.USE_BACKEND_API` atau mengganti implementasi di folder `src/services/*`.
- */
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}

@@ -1,5 +1,6 @@
 import { supabaseClient } from '@/config/supabase';
 import { Santri, Transaction, TransactionItem } from '@/types';
+import { CACHE_TTL, cachedQuery } from '@/utils/cache';
 
 export function normalizeWaliItems(
   rawItems: Transaction['items']
@@ -28,33 +29,52 @@ export function normalizeWaliItems(
 }
 
 export const waliService = {
-  async getChildrenByParentPhone(phone: string): Promise<Santri[]> {
+  async getChildrenByParentPhone(
+    phone: string,
+    forceRefresh = false
+  ): Promise<Santri[]> {
     if (!phone) return [];
-    const { data, error } = await supabaseClient
-      .from('santri')
-      .select('*')
-      .eq('parent_phone', phone);
+    return cachedQuery(
+      `wali:children:${phone}`,
+      CACHE_TTL.SANTRI,
+      async () => {
+        const { data, error } = await supabaseClient
+          .from('santri')
+          .select('*')
+          .eq('parent_phone', phone);
 
-    if (error || !Array.isArray(data)) return [];
-    return data.filter(
-      (child) => String(child.parent_phone || '').trim() === phone
-    ) as Santri[];
+        if (error || !Array.isArray(data)) return [];
+        return data.filter(
+          (child) => String(child.parent_phone || '').trim() === phone
+        ) as Santri[];
+      },
+      forceRefresh
+    );
   },
 
   async getChildTransactions(
     childId: string,
-    childNis: string
+    childNis: string,
+    forceRefresh = false
   ): Promise<Transaction[]> {
-    const { data, error } = await supabaseClient
-      .from('transactions')
-      .select('*')
-      .or(`santri_id.eq.${childId},santri_id.eq.${childNis}`)
-      .order('created_at', { ascending: false });
+    return cachedQuery(
+      `wali:tx:${childId}:${childNis}`,
+      CACHE_TTL.TRANSACTIONS,
+      async () => {
+        const { data, error } = await supabaseClient
+          .from('transactions')
+          .select('*')
+          .or(`santri_id.eq.${childId},santri_id.eq.${childNis}`)
+          .order('created_at', { ascending: false })
+          .limit(50);
 
-    if (error) {
-      console.error('Error fetch transactions:', error);
-      return [];
-    }
-    return (data || []) as Transaction[];
+        if (error) {
+          console.error('Error fetch transactions:', error);
+          return [];
+        }
+        return (data || []) as Transaction[];
+      },
+      forceRefresh
+    );
   },
 };

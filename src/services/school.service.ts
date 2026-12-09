@@ -5,6 +5,7 @@ import {
   SystemLog,
   UpdatePesantrenPayload,
 } from '@/types';
+import { CACHE_TTL, cachedQuery, invalidateCachePrefix } from '@/utils/cache';
 import { formatTimeWIB } from '@/utils/format';
 
 export const DEFAULT_SYSTEM_LOGS: SystemLog[] = [
@@ -26,61 +27,91 @@ export const DEFAULT_SYSTEM_LOGS: SystemLog[] = [
 ];
 
 export const schoolService = {
-  async getSchools(): Promise<School[]> {
-    const { data, error } = await supabaseClient.from('schools').select('*');
-    if (error || !Array.isArray(data)) return [];
-    return data as School[];
+  async getSchools(forceRefresh = false): Promise<School[]> {
+    return cachedQuery(
+      'schools:list',
+      CACHE_TTL.SCHOOLS,
+      async () => {
+        const { data, error } = await supabaseClient
+          .from('schools')
+          .select('*');
+        if (error || !Array.isArray(data)) return [];
+        return data as School[];
+      },
+      forceRefresh
+    );
   },
 
-  async getSuperAdminMetrics(activeSchoolId?: number | null) {
-    const { data: listSantri } = await supabaseClient
-      .from('santri')
-      .select('id, name');
-    const globalSantriCount = listSantri ? listSantri.length : 0;
+  async getSuperAdminMetrics(
+    activeSchoolId?: number | null,
+    forceRefresh = false
+  ) {
+    const key = `schools:metrics:${activeSchoolId || 'all'}`;
+    return cachedQuery(
+      key,
+      CACHE_TTL.TRANSACTIONS,
+      async () => {
+        const { data: listSantri } = await supabaseClient
+          .from('santri')
+          .select('id');
+        const globalSantriCount = listSantri ? listSantri.length : 0;
 
-    let txQuery = supabaseClient
-      .from('transactions')
-      .select('total_amount, school_id');
-    if (activeSchoolId && activeSchoolId > 0) {
-      txQuery = txQuery.eq('school_id', activeSchoolId);
-    }
+        let txQuery = supabaseClient
+          .from('transactions')
+          .select('total_amount, school_id');
+        if (activeSchoolId && activeSchoolId > 0) {
+          txQuery = txQuery.eq('school_id', activeSchoolId);
+        }
 
-    const { data: txRows, error: txError } = await txQuery;
-    const globalBalanceTotal =
-      txError || !Array.isArray(txRows)
-        ? 0
-        : txRows.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0);
+        const { data: txRows, error: txError } = await txQuery;
+        const globalBalanceTotal =
+          txError || !Array.isArray(txRows)
+            ? 0
+            : txRows.reduce(
+                (sum, row) => sum + (Number(row.total_amount) || 0),
+                0
+              );
 
-    return { globalSantriCount, globalBalanceTotal };
+        return { globalSantriCount, globalBalanceTotal };
+      },
+      forceRefresh
+    );
   },
 
-  async getActivityLogs(): Promise<SystemLog[]> {
-    try {
-      const { data, error } = await supabaseClient
-        .from('activity_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(10);
+  async getActivityLogs(forceRefresh = false): Promise<SystemLog[]> {
+    return cachedQuery(
+      'schools:logs',
+      CACHE_TTL.LOGS,
+      async () => {
+        try {
+          const { data, error } = await supabaseClient
+            .from('activity_logs')
+            .select('activity, action, branch, cabang, school_name, created_at')
+            .order('created_at', { ascending: false })
+            .limit(10);
 
-      if (!error && Array.isArray(data) && data.length > 0) {
-        return data.map((item) => ({
-          activity: item.activity || item.action || 'Aktivitas sistem',
-          branch: item.branch || item.cabang || item.school_name || 'Global',
-          time: formatTimeWIB(item.created_at),
-        }));
-      }
-    } catch {
-      // Fallback ke default logs
-    }
-    return [...DEFAULT_SYSTEM_LOGS].slice(0, 10);
+          if (!error && Array.isArray(data) && data.length > 0) {
+            return data.map((item) => ({
+              activity: item.activity || item.action || 'Aktivitas sistem',
+              branch: item.branch || item.cabang || item.school_name || 'Global',
+              time: formatTimeWIB(item.created_at),
+            }));
+          }
+        } catch {
+          // Fallback ke default logs
+        }
+        return [...DEFAULT_SYSTEM_LOGS].slice(0, 10);
+      },
+      forceRefresh
+    );
   },
 
   async getAdminForSchool(schoolId: number) {
     const { data } = await supabaseClient
       .from('users')
-      .select('*')
+      .select('id, name, username, password, role, school_id')
       .eq('school_id', schoolId)
-      .eq('role', 'admin_pesantren')
+      .in('role', ['admin', 'admin_pesantren'])
       .maybeSingle();
     return data;
   },
@@ -118,6 +149,8 @@ export const schoolService = {
 
     if (userError) throw userError;
 
+    invalidateCachePrefix('schools:');
+
     return {
       id: newSchoolId,
       name: payload.name,
@@ -137,10 +170,6 @@ export const schoolService = {
       .update({
         name: payload.name,
         kode_pesantren: payload.kodePesantren.toUpperCase(),
-        admin_name: payload.adminName,
-        username: payload.username,
-        password: payload.password,
-        status: payload.status,
       })
       .eq('id', payload.id);
 
@@ -158,10 +187,13 @@ export const schoolService = {
     } catch (err) {
       console.warn('Update user admin gagal:', err);
     }
+
+    invalidateCachePrefix('schools:');
   },
 
   async deletePesantren(id: number): Promise<void> {
     const { error } = await supabaseClient.from('schools').delete().eq('id', id);
     if (error) throw error;
+    invalidateCachePrefix('schools:');
   },
 };

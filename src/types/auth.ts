@@ -1,6 +1,7 @@
 export type UserRole =
   | 'super_admin'
   | 'admin'
+  | 'admin_pesantren'
   | 'kasir'
   | 'kasir_warung'
   | 'wali_santri';
